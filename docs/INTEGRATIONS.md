@@ -72,6 +72,16 @@ A generated URL never implies a Traefik route or DNS record exists.
 | Uptime Kuma | unknown | unknown | reachability |
 | Network speed testing / latency | not chosen yet | n/a | n/a |
 
+## Files, personal and other
+
+| Service | Candidate check | Auth | Support level |
+|---|---|---|---|
+| Immich | `/api/server/ping` | none | api |
+| Nextcloud | `/status.php` | none | api |
+| Syncthing | `/rest/noauth/health` | none | api |
+| Forgejo | `/api/v1/version` | none (unless sign-in is required) | api |
+| Homarr | unknown | unknown | reachability |
+
 ## Orchestration
 
 | Platform | Status |

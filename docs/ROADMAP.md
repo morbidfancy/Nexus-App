@@ -5,8 +5,9 @@ in the format the addendum (§10) asks for.
 
 Legend: ✅ implemented · 🗓 planned · ⛔ blocked on a decision ([DECISIONS.md](DECISIONS.md))
 
-> **Implementation is paused.** Nothing beyond the existing scaffold will be
-> built until the platform decision (D0) and this plan are approved.
+> **Status:** Flutter confirmed (D0) and milestones M0 and M1 approved and
+> complete. Sections 1–4 record the original audit of the Expo scaffold;
+> current status is in section 6.
 
 ## 1. Current implementation status
 
@@ -146,8 +147,8 @@ reviewed by Codex before the next starts.
 
 | Milestone | Addendum phase | Scope | Status |
 |---|---|---|---|
-| M0 — Platform decision and project setup | 1 | Decide D0; if Flutter: create project, lint rules, CI running `flutter analyze` and `flutter test`; port the domain logic | ⛔ D0, D2 |
-| M1 — Data model and URL resolver | 1 | Service, instance, host and endpoint model; persistent settings; centralized resolver with all §3.4 acceptance criteria as tests; URL states | 🗓 |
+| M0 — Platform decision and project setup | 1 | Flutter project, strict lints, CI (format, analyze, test, debug APK); read-only HTTP client, redaction, health probe with Authentik detection | ✅ Done |
+| M1 — Data model and URL resolver | 1 | Integration registry, instance and endpoint model; versioned persistent settings with URL-preserving migration; central resolver with all §3.4 acceptance criteria as tests; URL states; profile import; catalog, instance and settings screens | ✅ Done (see [ARCHITECTURE.md](ARCHITECTURE.md)) |
 | M2 — Catalog | 1 | Catalog with dynamic integration registration, search, filters, favorites, recents, custom categories, import/export, duplicate detection; reachability checks; external-browser launch | 🗓 |
 | M3 — Dashboard shell and Command Center | 1 | Widget framework (show/hide, reorder, layouts, refresh intervals); loading, stale, disconnected, unavailable states; search and navigation | 🗓 |
 | M4 — Monitoring agent and host dashboard | 2 | Read-only Linux agent with a token, bound to Tailscale; host metrics model with explicit unavailable values; host widgets and details screen; offline cache | 🗓 |
@@ -158,7 +159,9 @@ reviewed by Codex before the next starts.
 
 ## 7. Recommended first milestone
 
-**M0 followed by M1.** The URL resolver and the data model are dependencies of
+**Done:** M0 and M1. **Next proposed:** M2 (catalog), which needs approval.
+
+Original recommendation: **M0 followed by M1.** The URL resolver and the data model are dependencies of
 every later feature (catalog, dashboard, connectivity, monitoring), and the §3.4
 acceptance criteria give clear, testable completion.
 
@@ -168,4 +171,4 @@ tested logic from the Expo prototype. M1 then adds the instance/endpoint model
 and the resolver, with the acceptance criteria as unit tests and `flutter analyze`
 and `flutter test` results reported.
 
-**Awaiting approval before any implementation.**
+**M2 awaits approval.**

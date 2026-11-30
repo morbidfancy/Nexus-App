@@ -5,7 +5,8 @@ owner review) · **accepted**
 
 ## D0 — Platform: Flutter vs the existing Expo scaffold
 
-**Status: open. Blocks all implementation.**
+**Status: accepted — Flutter.** The Expo scaffold moved to `prototype/expo/` as
+a reference only.
 
 The addendum specifies **Flutter / Android**. The only code in this repository is
 an Expo / React Native scaffold on branch `claude/zen-galileo-4hn5lw`, created
@@ -37,7 +38,10 @@ reach the app through config import. Docs and tests use `example.com`.
 
 ## D2 — Flutter toolchain
 
-**Status: open.**
+**Status: accepted.** Flutter 3.50.1 is pinned in GitHub Actions
+(`.github/workflows/flutter.yml`), which runs format, analyze, test and a debug
+APK build on every push. Claude Code sessions install the SDK on demand; the
+Android SDK is not installed there, so APK builds are verified only in CI.
 
 The cloud environment running Claude Code has Java and Gradle but **no Flutter
 SDK**. Running `flutter analyze` and `flutter test` (addendum §10) needs either
@@ -46,7 +50,7 @@ Flutter download host) or CI in GitHub Actions.
 
 ## D3 — URL precedence list
 
-**Status: proposed.**
+**Status: accepted and implemented** in `lib/domain/url_resolver.dart`.
 
 Items 4 (custom path), 5 (direct IP and port) and 6 (private endpoint) in
 REQUIREMENTS §3.4 are not levels of one ordering. Interpretation:
@@ -92,5 +96,19 @@ read-only Dockhand, Arcane or Komodo API once verified.
 
 ## D7 — Scaffold leftovers
 
-**Status: proposed.** qBittorrent, SABnzbd and Glances are not in the Nexus
+**Status: accepted.** qBittorrent, SABnzbd and Glances are not in the Nexus
 inventory and will not be ported. Plex and Portainer are not included by default.
+
+## D8 — No built-in base domain
+
+**Status: accepted.** The app ships with no base domain (Dashboarr model, D1).
+Until one is set in Settings or imported from a profile, generated URLs show
+"No base domain set". The operator's domain comes from their private profile.
+The §3.4 acceptance criteria are tested with `example.com`.
+
+## D9 — Per-service subdomains differ from slugs
+
+**Status: accepted.** The private infrastructure repository shows production
+routes that do not use the service slug (for example Immich under `photos`).
+Profiles therefore carry `subdomainOverrides`, applied after any
+instance-level subdomain and before the slug default.

@@ -3,9 +3,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../features/catalog/catalog_screen.dart';
 import '../features/dashboard/dashboard_screen.dart';
+import '../features/instance/instance_screen.dart';
 import '../features/settings/settings_screen.dart';
 
-final appRouter = GoRouter(
+GoRouter createRouter() => GoRouter(
   initialLocation: '/dashboard',
   routes: [
     StatefulShellRoute.indexedStack(
@@ -33,6 +34,10 @@ final appRouter = GoRouter(
           ],
         ),
       ],
+    ),
+    GoRoute(
+      path: '/instance/:id',
+      builder: (_, state) => InstanceScreen(id: state.pathParameters['id']!),
     ),
   ],
 );

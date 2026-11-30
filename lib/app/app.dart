@@ -1,10 +1,24 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'router.dart';
 import 'theme.dart';
 
-class NexusPulseApp extends StatelessWidget {
+class NexusPulseApp extends StatefulWidget {
   const NexusPulseApp({super.key});
+
+  @override
+  State<NexusPulseApp> createState() => _NexusPulseAppState();
+}
+
+class _NexusPulseAppState extends State<NexusPulseApp> {
+  final GoRouter _router = createRouter();
+
+  @override
+  void dispose() {
+    _router.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -13,7 +27,7 @@ class NexusPulseApp extends StatelessWidget {
       theme: lightTheme,
       darkTheme: darkTheme,
       themeMode: ThemeMode.dark,
-      routerConfig: appRouter,
+      routerConfig: _router,
     );
   }
 }
