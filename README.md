@@ -4,8 +4,9 @@ The centralized Android control center for **Nexus**, a self-hosted homelab
 ecosystem: monitoring, service catalog and launching, connectivity, container
 status and diagnostics. Built with **Flutter** for Android.
 
-> **Status: milestones M0–M2 complete** (Flutter project, read-only network
-> core, service model, central URL resolver, profile import, catalog features). Most of
+> **Status: milestones M0–M3 complete** (Flutter project, read-only network
+> core, service model, central URL resolver, profile import, catalog features,
+> configurable dashboard, Command Center). No host or container monitoring yet. Most of
 > [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) is still **planned, not built**:
 > see [Implemented vs planned](#implemented-vs-planned) and
 > [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -42,7 +43,9 @@ GET and HEAD, and it never changes infrastructure.
 | Catalog search and filters (category, support level, added); favorites; recently opened; custom categories | ✅ M2 |
 | Config export/import without secrets; duplicate detection on add, edit and import; Check all | ✅ M2 |
 | Live service discovery (from Traefik, Docker or managers) | 🗓 M5, with integrations |
-| Configurable dashboard widgets, Command Center search | 🗓 M3 |
+| Configurable dashboard: show/hide, reorder, compact/wide, multiple layouts, refresh interval | ✅ M3 |
+| Loading, live, stale, disconnected and unavailable states; monitoring widgets marked unavailable until their data exists | ✅ M3 |
+| Command Center: search and navigation (no operational commands) | ✅ M3 |
 | Monitoring agent, host metrics, offline cache | 🗓 M4 |
 | Dockhand, Authentik, Infisical, Traefik, Beszel, ARR, QUI, containers | 🗓 M5 |
 | Connectivity fallback, latency, multi-host pairing, profiles | 🗓 M6 |

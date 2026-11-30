@@ -1,4 +1,5 @@
 import '../core/net/url_validation.dart';
+import '../domain/dashboard.dart';
 import '../domain/service_instance.dart';
 import '../domain/slug.dart';
 import '../domain/url_settings.dart';
@@ -22,15 +23,16 @@ Map<String, Object?> encodeConfig(AppConfig config) => {
   'schemaVersion': currentSchemaVersion,
   'url': config.url.toJson(),
   'instances': [for (final i in config.instances) i.toJson()],
+  'dashboard': config.dashboard.toJson(),
 };
 
 /// Decodes and migrates stored JSON. Invalid parts are dropped, never fatal.
 /// User-configured URLs are always carried forward.
 AppConfig decodeConfig(Object? json) {
-  if (json is! Map) return const AppConfig();
+  if (json is! Map) return AppConfig();
   final version = json['schemaVersion'];
   if (version == null) return _migrateLegacy(json);
-  if (version is! int) return const AppConfig();
+  if (version is! int) return AppConfig();
   if (version > currentSchemaVersion) throw UnsupportedConfigVersion(version);
   return _decodeV1(json);
 }
@@ -48,6 +50,7 @@ AppConfig _decodeV1(Map<Object?, Object?> json) {
   return AppConfig(
     url: UrlSettings.fromJson(json['url']),
     instances: instances,
+    dashboard: DashboardPrefs.fromJson(json['dashboard']),
   );
 }
 
@@ -59,7 +62,7 @@ AppConfig _decodeV1(Map<Object?, Object?> json) {
 /// typed is discarded, and no generated URL replaces it.
 AppConfig _migrateLegacy(Map<Object?, Object?> json) {
   final services = json['services'];
-  if (services is! Map) return const AppConfig();
+  if (services is! Map) return AppConfig();
   final instances = <ServiceInstance>[];
   for (final entry in services.entries) {
     final id = entry.key;

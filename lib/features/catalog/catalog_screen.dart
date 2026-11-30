@@ -10,14 +10,24 @@ import '../../state/providers.dart';
 import '../../ui/widgets.dart';
 
 class CatalogScreen extends ConsumerStatefulWidget {
-  const CatalogScreen({super.key});
+  const CatalogScreen({this.initialQuery = '', super.key});
+
+  /// Pre-filled search, for example from the Command Center.
+  final String initialQuery;
 
   @override
   ConsumerState<CatalogScreen> createState() => _CatalogScreenState();
 }
 
 class _CatalogScreenState extends ConsumerState<CatalogScreen> {
-  CatalogFilter _filter = const CatalogFilter();
+  late CatalogFilter _filter = CatalogFilter(query: widget.initialQuery);
+  late final _search = TextEditingController(text: widget.initialQuery);
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   Future<void> _add(IntegrationDefinition def, int alreadyAdded) async {
     if (alreadyAdded > 0) {
@@ -78,7 +88,16 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
       addedCount[i.integrationSlug] = (addedCount[i.integrationSlug] ?? 0) + 1;
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('Catalog')),
+      appBar: AppBar(
+        title: const Text('Catalog'),
+        actions: [
+          IconButton(
+            tooltip: 'Command Center',
+            icon: const Icon(Icons.manage_search),
+            onPressed: () => unawaited(context.push('/command')),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _addCustom,
         icon: const Icon(Icons.add),
@@ -90,6 +109,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
             child: TextField(
+              controller: _search,
               decoration: const InputDecoration(
                 prefixIcon: Icon(Icons.search),
                 hintText: 'Search services',

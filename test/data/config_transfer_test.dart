@@ -44,7 +44,7 @@ void main() {
         inst('qui', override: 'https://qui.example.org'),
       ],
     );
-    final result = importConfig(exportConfig(original), const AppConfig());
+    final result = importConfig(exportConfig(original), AppConfig());
     expect(result.added.map((i) => i.id), ['radarr', 'qui']);
     expect(result.config.url.baseDomain, 'example.com');
     expect(result.config.url.subdomainOverrides, {'immich': 'photos'});
@@ -90,11 +90,11 @@ void main() {
   });
 
   test('existing subdomain overrides win; new ones are added', () {
-    const current = AppConfig(
+    final current = AppConfig(
       url: UrlSettings(subdomainOverrides: {'immich': 'pics'}),
     );
     final incoming = exportConfig(
-      const AppConfig(
+      AppConfig(
         url: UrlSettings(
           baseDomain: 'example.com',
           subdomainOverrides: {'immich': 'photos', 'authentik': 'auth'},
@@ -135,7 +135,7 @@ void main() {
   ]) {
     test('rejects $name', () {
       expect(
-        () => importConfig(source, const AppConfig()),
+        () => importConfig(source, AppConfig()),
         throwsA(isA<ConfigImportError>()),
       );
     });

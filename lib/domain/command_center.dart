@@ -1,0 +1,284 @@
+import '../core/health/health_result.dart';
+import 'catalog.dart';
+import 'freshness.dart';
+import 'integration.dart';
+import 'service_instance.dart';
+import 'url_resolver.dart';
+import 'url_settings.dart';
+
+/// A Command Center result. Results only search and navigate: none of them
+/// performs an operation on infrastructure.
+sealed class CommandResult {
+  const CommandResult(this.title, this.subtitle);
+  final String title;
+  final String subtitle;
+}
+
+/// Opens a service in the external browser.
+class OpenServiceResult extends CommandResult {
+  OpenServiceResult(this.instance, this.uri)
+    : super('Open ${instance.displayName}', uri.toString());
+  final ServiceInstance instance;
+  final Uri uri;
+}
+
+/// Shows a service's detail screen.
+class ShowServiceResult extends CommandResult {
+  ShowServiceResult(this.instance, String subtitle)
+    : super(instance.displayName, subtitle);
+  final ServiceInstance instance;
+}
+
+/// A catalog integration that has not been added yet.
+class AddServiceResult extends CommandResult {
+  AddServiceResult(this.integration)
+    : super(
+        'Add ${integration.name}',
+        'From the catalog · ${integration.description}',
+      );
+  final IntegrationDefinition integration;
+}
+
+/// Goes to a screen.
+class NavigateResult extends CommandResult {
+  const NavigateResult(super.title, super.subtitle, this.route);
+  final String route;
+}
+
+/// Information only, for example a feature that is not available yet.
+class InfoResult extends CommandResult {
+  const InfoResult(super.title, super.subtitle);
+}
+
+class CommandContext {
+  const CommandContext({
+    required this.instances,
+    required this.integrations,
+    required this.settings,
+    required this.checks,
+    required this.now,
+    this.resolver = const UrlResolver(),
+  });
+
+  final List<ServiceInstance> instances;
+  final List<IntegrationDefinition> integrations;
+  final UrlSettings settings;
+  final Map<Uri, CheckRecord> checks;
+  final DateTime now;
+  final UrlResolver resolver;
+
+  IntegrationDefinition? integrationOf(ServiceInstance i) {
+    for (final d in integrations) {
+      if (d.slug == i.integrationSlug) return d;
+    }
+    return null;
+  }
+
+  ResolvedUrl? routeOf(ServiceInstance i) => switch (resolver.resolve(
+    i,
+    settings,
+    const TraefikRoute(),
+    integration: integrationOf(i),
+  )) {
+    final ResolvedUrl url => url,
+    NotResolvable() => null,
+  };
+
+  HealthResult? lastResult(ServiceInstance i) {
+    final route = routeOf(i);
+    return route == null ? null : checks[route.uri]?.result;
+  }
+}
+
+const _screens = [
+  NavigateResult('Dashboard', 'Overview and widgets', '/dashboard'),
+  NavigateResult('Catalog', 'Browse and add services', '/catalog'),
+  NavigateResult(
+    'Settings',
+    'Base domain, profile import, backup',
+    '/settings',
+  ),
+  NavigateResult(
+    'Edit dashboard',
+    'Widgets, layouts and refresh',
+    '/dashboard/edit',
+  ),
+];
+
+final _hostWords = RegExp(
+  r'\b(storage|disk|disks|cpu|ram|memory|swap|load|uptime|host|hosts|temperature|smart|gpu)\b',
+);
+final _containerWords = RegExp(
+  r'\b(container|containers|stopped|docker|compose)\b',
+);
+final _unhealthyWords = RegExp(
+  r'\b(unhealthy|down|unavailable|failing|failed|offline|broken)\b',
+);
+final _networkWords = RegExp(
+  r'\b(network|connectivity|connection|tailscale|vpn|latency|speed)\b',
+);
+final _alertWords = RegExp(r'\b(alert|alerts|notification|notifications)\b');
+final _settingsWords = RegExp(
+  r'\b(settings|profile|domain|import|export|backup)\b',
+);
+final _verbs = RegExp(r'^(open|launch|find|show|go to|goto|search)\s+');
+final _filler = RegExp(r'\b(nexus|the|my|status|check|me|all|services?)\b');
+
+/// Searches services, screens and topics for [rawQuery].
+List<CommandResult> searchCommands(String rawQuery, CommandContext ctx) {
+  final query = rawQuery.trim().toLowerCase();
+  if (query.isEmpty) {
+    return [
+      for (final i in ctx.instances.where((i) => i.favorite))
+        if (ctx.routeOf(i) case final route?) OpenServiceResult(i, route.uri),
+      ..._screens,
+    ];
+  }
+
+  final verb = _verbs.firstMatch(query)?.group(1);
+  final subject = query.replaceFirst(_verbs, '').trim();
+  final results = <CommandResult>[];
+
+  if (_unhealthyWords.hasMatch(query)) results.addAll(_unhealthy(ctx));
+  if (_hostWords.hasMatch(query)) {
+    results.add(
+      const InfoResult(
+        'Host metrics are not available yet',
+        'CPU, memory, storage and uptime arrive with the monitoring agent (M4). '
+            'Nothing is estimated in the meantime.',
+      ),
+    );
+  }
+  if (_containerWords.hasMatch(query)) {
+    results.add(
+      const InfoResult(
+        'Container status is not available yet',
+        'Running, stopped and unhealthy containers arrive with container '
+            'monitoring (M5).',
+      ),
+    );
+  }
+  if (_networkWords.hasMatch(query)) results.add(_network(ctx));
+  if (_alertWords.hasMatch(query)) {
+    results.add(
+      const InfoResult('Alerts are not available yet', 'Alerts arrive in M7.'),
+    );
+  }
+  if (_settingsWords.hasMatch(query)) results.add(_screens[2]);
+
+  final term = subject.replaceAll(_filler, ' ').trim();
+  if (term.isNotEmpty) {
+    final scored = <(int, ServiceInstance)>[
+      for (final i in ctx.instances)
+        if (_score(term, [
+              i.displayName,
+              i.slug,
+              ctx.integrationOf(i)?.name ?? '',
+            ])
+            case final s when s > 0)
+          (s, i),
+    ]..sort((a, b) => b.$1.compareTo(a.$1));
+    for (final (_, i) in scored) {
+      final route = ctx.routeOf(i);
+      final open = route == null ? null : OpenServiceResult(i, route.uri);
+      final show = ShowServiceResult(
+        i,
+        route == null
+            ? 'No address resolved yet'
+            : '${effectiveCategory(i, ctx.integrationOf(i))} · ${route.uri}',
+      );
+      // "open X" puts the launch first; otherwise the detail screen.
+      if (verb == 'open' || verb == 'launch') {
+        results.addAll([?open, show]);
+      } else {
+        results.addAll([show, ?open]);
+      }
+    }
+    final added = ctx.instances.map((i) => i.integrationSlug).toSet();
+    for (final d in ctx.integrations) {
+      if (!added.contains(d.slug) &&
+          _score(term, [d.name, d.slug, d.description]) > 0) {
+        results.add(AddServiceResult(d));
+      }
+    }
+    for (final s in _screens) {
+      if (_score(term, [s.title]) > 0 && !results.contains(s)) results.add(s);
+    }
+  }
+
+  if (results.isEmpty) {
+    results.add(
+      InfoResult(
+        'Nothing matches "${rawQuery.trim()}"',
+        'Try a service name, "unhealthy", "storage" or "settings".',
+      ),
+    );
+  }
+  return results.take(30).toList();
+}
+
+List<CommandResult> _unhealthy(CommandContext ctx) {
+  final checked = ctx.instances.where((i) => ctx.lastResult(i) != null);
+  if (checked.isEmpty) {
+    return const [
+      InfoResult(
+        'No services checked yet',
+        'Use "Check all" on the dashboard first.',
+      ),
+    ];
+  }
+  final down = checked.where((i) => ctx.lastResult(i) is Unavailable).toList();
+  if (down.isEmpty) {
+    return const [
+      InfoResult(
+        'No unavailable services',
+        'Every checked service answered on its last check.',
+      ),
+    ];
+  }
+  return [
+    for (final i in down)
+      ShowServiceResult(
+        i,
+        'Unavailable: ${(ctx.lastResult(i)! as Unavailable).reason}',
+      ),
+  ];
+}
+
+InfoResult _network(CommandContext ctx) {
+  final freshness = freshnessOf(ctx.checks.values, now: ctx.now);
+  final summary = HealthSummary.of(ctx.instances.map(ctx.lastResult));
+  final detail = switch (freshness) {
+    DataFreshness.unchecked =>
+      'No checks yet. Use "Check all" on the dashboard.',
+    DataFreshness.disconnected =>
+      'No service answered on the last checks: the phone may be offline or '
+          'off the VPN.',
+    DataFreshness.stale => 'Last checks are stale. ${summary.headline}.',
+    DataFreshness.live => '${summary.headline}.',
+  };
+  return InfoResult(
+    'Connectivity: ${freshness.label}',
+    '$detail Network throughput and latency arrive in M4 and M6.',
+  );
+}
+
+/// 0 means no match. Higher is better.
+int _score(String term, List<String> fields) {
+  var best = 0;
+  for (final raw in fields) {
+    final f = raw.toLowerCase();
+    if (f.isEmpty) continue;
+    final s = f == term
+        ? 100
+        : f.startsWith(term)
+        ? 80
+        : f.split(RegExp(r'[\s\-_.]+')).any((w) => w.startsWith(term))
+        ? 60
+        : f.contains(term)
+        ? 40
+        : 0;
+    if (s > best) best = s;
+  }
+  return best;
+}

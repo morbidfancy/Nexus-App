@@ -9,6 +9,8 @@ import '../data/config_repository.dart';
 import '../data/config_transfer.dart';
 import '../data/profile_import.dart';
 import '../domain/builtin_integrations.dart';
+import '../domain/dashboard.dart';
+import '../domain/freshness.dart';
 import '../domain/instance_factory.dart';
 import '../domain/integration.dart';
 import '../domain/service_instance.dart';
@@ -25,6 +27,9 @@ final registryProvider = Provider<IntegrationRegistry>(
 );
 
 final resolverProvider = Provider<UrlResolver>((ref) => const UrlResolver());
+
+/// Injectable clock for freshness calculations and tests.
+final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 
 /// The only HTTP client the app uses. It refuses anything but GET/HEAD.
 final httpClientProvider = Provider<http.Client>((ref) {
@@ -104,6 +109,9 @@ class ConfigController extends AsyncNotifier<AppConfig> {
     return result;
   }
 
+  Future<void> setDashboard(DashboardPrefs prefs) =>
+      _update((c) => c.copyWith(dashboard: prefs));
+
   /// Throws [ProfileImportError] when the profile is invalid; nothing is
   /// changed in that case.
   Future<void> importProfile(String source) async {
@@ -115,7 +123,7 @@ class ConfigController extends AsyncNotifier<AppConfig> {
 /// Latest check result per exact URL. Changing a URL therefore resets its
 /// state: a new or edited URL is never shown as verified until checked.
 final healthChecksProvider =
-    NotifierProvider<HealthChecks, Map<Uri, HealthResult>>(HealthChecks.new);
+    NotifierProvider<HealthChecks, Map<Uri, CheckRecord>>(HealthChecks.new);
 
 final checkingProvider = NotifierProvider<Checking, Set<Uri>>(Checking.new);
 
@@ -127,9 +135,9 @@ class Checking extends Notifier<Set<Uri>> {
       state = active ? {...state, uri} : ({...state}..remove(uri));
 }
 
-class HealthChecks extends Notifier<Map<Uri, HealthResult>> {
+class HealthChecks extends Notifier<Map<Uri, CheckRecord>> {
   @override
-  Map<Uri, HealthResult> build() => const {};
+  Map<Uri, CheckRecord> build() => const {};
 
   /// Checks the Traefik route of every instance that has a checkable URL,
   /// a few at a time. Link-only services are skipped.
@@ -177,7 +185,10 @@ class HealthChecks extends Notifier<Map<Uri, HealthResult>> {
           versionField: spec.versionField,
         ),
       );
-      state = {...state, url.uri: result};
+      state = {
+        ...state,
+        url.uri: CheckRecord(result, ref.read(clockProvider)()),
+      };
       return result;
     } finally {
       checking.set(url.uri, active: false);

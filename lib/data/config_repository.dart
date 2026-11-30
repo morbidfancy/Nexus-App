@@ -49,13 +49,13 @@ class ConfigRepository {
   /// defaults are used, so it is never silently lost.
   Future<AppConfig> load() async {
     final raw = await _store.read(configKey) ?? await _readLegacy();
-    if (raw == null) return const AppConfig();
+    if (raw == null) return AppConfig();
     final Object? json;
     try {
       json = jsonDecode(raw);
     } on FormatException {
       await _backup(raw);
-      return const AppConfig();
+      return AppConfig();
     }
     return decodeConfig(json);
   }

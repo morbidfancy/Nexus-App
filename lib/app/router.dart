@@ -2,6 +2,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../features/catalog/catalog_screen.dart';
+import '../features/command/command_center_screen.dart';
+import '../features/dashboard/dashboard_edit_screen.dart';
 import '../features/dashboard/dashboard_screen.dart';
 import '../features/instance/instance_screen.dart';
 import '../features/settings/settings_screen.dart';
@@ -22,7 +24,13 @@ GoRouter createRouter() => GoRouter(
         ),
         StatefulShellBranch(
           routes: [
-            GoRoute(path: '/catalog', builder: (_, _) => const CatalogScreen()),
+            GoRoute(
+              path: '/catalog',
+              builder: (_, state) => CatalogScreen(
+                key: ValueKey(state.uri.queryParameters['q']),
+                initialQuery: state.uri.queryParameters['q'] ?? '',
+              ),
+            ),
           ],
         ),
         StatefulShellBranch(
@@ -35,6 +43,11 @@ GoRouter createRouter() => GoRouter(
         ),
       ],
     ),
+    GoRoute(
+      path: '/dashboard/edit',
+      builder: (_, _) => const DashboardEditScreen(),
+    ),
+    GoRoute(path: '/command', builder: (_, _) => const CommandCenterScreen()),
     GoRoute(
       path: '/instance/:id',
       builder: (_, state) => InstanceScreen(id: state.pathParameters['id']!),

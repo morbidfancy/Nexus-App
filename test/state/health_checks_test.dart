@@ -31,7 +31,7 @@ void main() {
       );
       final store = InMemoryStore();
       await ConfigRepository(store).save(
-        const AppConfig(
+        AppConfig(
           url: UrlSettings(baseDomain: 'example.com'),
           instances: [
             ServiceInstance(
@@ -71,10 +71,13 @@ void main() {
         'https://qui.example.com/',
       });
       expect(
-        results[Uri.parse('https://radarr.example.com/')],
+        results[Uri.parse('https://radarr.example.com/')]?.result,
         isA<Verified>(),
       );
-      expect(results[Uri.parse('https://qui.example.com/')], isA<Reachable>());
+      expect(
+        results[Uri.parse('https://qui.example.com/')]?.result,
+        isA<Reachable>(),
+      );
       expect(container.read(checkingProvider), isEmpty);
     },
   );

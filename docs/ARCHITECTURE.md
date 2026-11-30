@@ -1,6 +1,6 @@
 # Nexus Pulse — Architecture
 
-Describes what is **implemented** (milestones M0–M2). Planned work is in
+Describes what is **implemented** (milestones M0–M3). Planned work is in
 [ROADMAP.md](ROADMAP.md).
 
 ## Layers
@@ -161,3 +161,42 @@ Import **merges** and never overwrites:
   never replace existing ones.
 - Invalid documents, or ones from a newer app version, are rejected with no
   changes.
+
+## Dashboard (M3)
+
+`lib/domain/dashboard.dart` (model) and `lib/features/dashboard/` (screens).
+
+- A `DashboardLayout` holds every `WidgetKind` once, in order, each with
+  `visible` and `size` (compact or wide), plus a refresh interval (manual,
+  30 s, 1, 5 or 15 min). `DashboardPrefs` holds several named layouts and the
+  active one, persisted in the config under `dashboard`. Older saves get the
+  default layout; unknown or duplicate widget kinds are dropped and missing
+  ones are appended hidden.
+- Compact widgets are laid out two per row; wide widgets take a full row.
+- Each widget kind declares its `DataSource`. Sources that do not exist yet
+  (host monitoring M4, container monitoring M5, alerts M7) render
+  **"Unavailable · arrives in …"** and never show a number.
+- **Freshness** (`lib/domain/freshness.dart`): check results carry a timestamp.
+  The infrastructure-health widget shows *Not checked yet*, *Live*, *Stale*
+  (older than twice the refresh interval, or 10 minutes when manual) or
+  *Disconnected* (every check failed, which usually means the phone has no
+  route to Nexus). The headline never claims more than was checked.
+- Auto-refresh runs `Check all` on a timer only while the dashboard is shown
+  and the app is in the foreground. Pull-to-refresh runs it on demand.
+
+## Command Center (M3)
+
+`lib/domain/command_center.dart` (pure search) and
+`lib/features/command/command_center_screen.dart`.
+
+- Matches services by name, slug or integration, plus topic words:
+  unhealthy/down, storage/CPU/memory, containers, network/VPN, alerts,
+  settings/profile/backup.
+- Results only **search and navigate**: open a service in the browser, show a
+  service, add one from the catalog, go to a screen, or show information.
+  There are no operational commands.
+- Topics without data yet (host metrics, containers, alerts) return an
+  explanation, never an estimate. "Unhealthy" lists only services whose last
+  check was unavailable.
+- Opened from the search button on each tab. Enter runs the top result; every
+  result is a large touch target.

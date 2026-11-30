@@ -170,11 +170,11 @@ class _AddressRow extends ConsumerWidget {
                     style: Theme.of(context).textTheme.labelLarge,
                   ),
                 ),
-                UrlStateChip(urlState(url, checks[url.uri])),
+                UrlStateChip(urlState(url, checks[url.uri]?.result)),
               ],
             ),
             SelectableText(url.uri.toString()),
-            if (checks[url.uri] case final result?)
+            if (checks[url.uri]?.result case final result?)
               Text(
                 describeHealth(result),
                 style: Theme.of(context).textTheme.bodySmall,

@@ -12,7 +12,7 @@ void main() {
   group('round trip', () {
     test('saves and loads instances and settings', () async {
       final repo = ConfigRepository(InMemoryStore());
-      const config = AppConfig(
+      final config = AppConfig(
         url: UrlSettings(
           baseDomain: 'example.com',
           subdomainOverrides: {'immich': 'photos'},
