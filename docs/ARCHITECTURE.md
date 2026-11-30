@@ -1,6 +1,6 @@
 # Nexus Pulse — Architecture
 
-Describes what is **implemented** (milestones M0 and M1). Planned work is in
+Describes what is **implemented** (milestones M0–M2). Planned work is in
 [ROADMAP.md](ROADMAP.md).
 
 ## Layers
@@ -118,3 +118,46 @@ changes global settings only; values set on individual instances always win.
 
 Every field in `url` is optional. Invalid values reject the whole import, and
 nothing is changed.
+
+## Catalog features (M2)
+
+Pure logic lives in `lib/domain/catalog.dart`.
+
+- **Filters:** `CatalogFilter` matches on name, slug or description, plus
+  category, support level and "added only".
+- **Favorites** appear first on the dashboard. **Recently opened** (last 5)
+  comes from `lastOpenedAt`, set when a service is opened in the browser.
+- **Custom categories:** an instance's `category` overrides its integration's
+  category; the dashboard groups by the effective category.
+- **Duplicate detection** (`findDuplicates`) flags another instance when:
+  - it has the same integration and resolves to the same Traefik route, or
+  - it shares any explicitly configured URL (override, direct address or
+    private endpoint), compared case- and trailing-slash-insensitively.
+  Unconfigured instances of different services are never flagged. Duplicates
+  are shown on the instance screen, confirmed when adding a second instance of
+  an integration, and skipped on import.
+- **Check all** runs unauthenticated checks of every checkable Traefik route,
+  three at a time. There is no background polling yet (refresh intervals are M3).
+
+## Export and import (M2)
+
+`lib/data/config_transfer.dart`. Exports never contain secrets, which live only
+in secure storage.
+
+```json
+{
+  "format": "nexus-pulse-config",
+  "version": 1,
+  "exportedAt": "2026-11-30T12:00:00.000Z",
+  "config": { "schemaVersion": 1, "url": { }, "instances": [ ] }
+}
+```
+
+Import **merges** and never overwrites:
+
+- Duplicate instances are skipped and listed.
+- An imported id that is already taken gets a new id (`radarr-2`).
+- Global settings are filled only where unset, and imported subdomain overrides
+  never replace existing ones.
+- Invalid documents, or ones from a newer app version, are rejected with no
+  changes.

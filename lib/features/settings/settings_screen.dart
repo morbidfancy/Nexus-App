@@ -1,6 +1,8 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/config_transfer.dart';
 import '../../data/profile_import.dart';
 import '../../domain/slug.dart';
 import '../../domain/url_settings.dart';
@@ -108,6 +110,96 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     }
   }
 
+  Future<void> _export() async {
+    final json = await ref.read(configProvider.notifier).exportJson();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Export configuration'),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Contains services and URL settings. API keys and passwords '
+                'are never included.',
+              ),
+              const SizedBox(height: 12),
+              SelectableText(
+                json,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+          FilledButton.icon(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: json));
+              if (context.mounted) Navigator.pop(context);
+            },
+            icon: const Icon(Icons.copy),
+            label: const Text('Copy'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _importConfig() async {
+    final source = await showTextInputDialog(
+      context,
+      title: 'Import configuration',
+      hint: 'Paste a nexus-pulse-config export',
+      actionLabel: 'Import',
+      maxLines: 8,
+    );
+    if (source == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final result = await ref.read(configProvider.notifier).importJson(source);
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Import finished'),
+          content: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(result.summary),
+                const SizedBox(height: 8),
+                const Text('Existing services and settings were not changed.'),
+                for (final skip in result.skipped)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      'Skipped ${skip.instance.displayName}: ${skip.reason}',
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+    } on ConfigImportError catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Not imported: $e')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final overrides = widget.settings.subdomainOverrides;
@@ -171,6 +263,30 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
           for (final e in overrides.entries)
             ListTile(dense: true, title: Text(e.key), trailing: Text(e.value)),
         ],
+        const SizedBox(height: 24),
+        Text('Backup', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        const Text(
+          'Export copies your services and URL settings, without secrets. '
+          'Import merges an export: duplicates are skipped and nothing you '
+          'already configured is overwritten.',
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 12,
+          children: [
+            OutlinedButton.icon(
+              onPressed: _export,
+              icon: const Icon(Icons.upload_outlined),
+              label: const Text('Export'),
+            ),
+            OutlinedButton.icon(
+              onPressed: _importConfig,
+              icon: const Icon(Icons.download_outlined),
+              label: const Text('Import configuration'),
+            ),
+          ],
+        ),
         const SizedBox(height: 24),
         Text('Safety', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),

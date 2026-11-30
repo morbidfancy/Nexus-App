@@ -6,6 +6,7 @@ import '../core/health/probe.dart';
 import '../core/net/read_only_client.dart';
 import '../data/app_config.dart';
 import '../data/config_repository.dart';
+import '../data/config_transfer.dart';
 import '../data/profile_import.dart';
 import '../domain/builtin_integrations.dart';
 import '../domain/instance_factory.dart';
@@ -82,6 +83,27 @@ class ConfigController extends AsyncNotifier<AppConfig> {
   Future<void> setUrlSettings(UrlSettings settings) =>
       _update((c) => c.copyWith(url: settings));
 
+  /// Records that the service was opened, for the "recent" list.
+  Future<void> markOpened(String id, {DateTime? at}) async {
+    final current = await future;
+    final instance = current.instances.where((i) => i.id == id).firstOrNull;
+    if (instance == null) return;
+    await updateInstance(
+      instance.copyWith(lastOpenedAt: (at ?? DateTime.now()).toUtc()),
+    );
+  }
+
+  /// Export without secrets.
+  Future<String> exportJson() async => exportConfig(await future);
+
+  /// Merges an export. Throws [ConfigImportError] when invalid; nothing is
+  /// changed in that case.
+  Future<ImportResult> importJson(String source) async {
+    final result = importConfig(source, await future);
+    await _update((_) => result.config);
+    return result;
+  }
+
   /// Throws [ProfileImportError] when the profile is invalid; nothing is
   /// changed in that case.
   Future<void> importProfile(String source) async {
@@ -108,6 +130,37 @@ class Checking extends Notifier<Set<Uri>> {
 class HealthChecks extends Notifier<Map<Uri, HealthResult>> {
   @override
   Map<Uri, HealthResult> build() => const {};
+
+  /// Checks the Traefik route of every instance that has a checkable URL,
+  /// a few at a time. Link-only services are skipped.
+  Future<void> checkAll({int concurrency = 3}) async {
+    final config = await ref.read(configProvider.future);
+    final registry = ref.read(registryProvider);
+    final resolver = ref.read(resolverProvider);
+    final jobs = <(ResolvedUrl, ProbeSpec)>[];
+    for (final i in config.instances) {
+      final def = registry.lookup(i.integrationSlug);
+      if (def?.type == IntegrationType.link) continue;
+      final r = resolver.resolve(
+        i,
+        config.url,
+        const TraefikRoute(),
+        integration: def,
+      );
+      if (r is ResolvedUrl) {
+        jobs.add((r, def?.healthCheck ?? const ProbeSpec()));
+      }
+    }
+    var next = 0;
+    Future<void> worker() async {
+      while (next < jobs.length) {
+        final (url, spec) = jobs[next++];
+        await check(url, spec);
+      }
+    }
+
+    await Future.wait([for (var w = 0; w < concurrency; w++) worker()]);
+  }
 
   /// Runs an unauthenticated check. No credentials are sent, so a generated
   /// URL that points somewhere unexpected never receives secrets.

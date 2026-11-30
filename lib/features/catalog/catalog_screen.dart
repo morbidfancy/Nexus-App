@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/catalog.dart';
 import '../../domain/integration.dart';
 import '../../state/providers.dart';
 import '../../ui/widgets.dart';
@@ -16,17 +17,33 @@ class CatalogScreen extends ConsumerStatefulWidget {
 }
 
 class _CatalogScreenState extends ConsumerState<CatalogScreen> {
-  String _query = '';
+  CatalogFilter _filter = const CatalogFilter();
 
-  bool _matches(IntegrationDefinition d) {
-    final q = _query.trim().toLowerCase();
-    return q.isEmpty ||
-        d.name.toLowerCase().contains(q) ||
-        d.slug.contains(q) ||
-        d.description.toLowerCase().contains(q);
-  }
-
-  Future<void> _add(IntegrationDefinition def) async {
+  Future<void> _add(IntegrationDefinition def, int alreadyAdded) async {
+    if (alreadyAdded > 0) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('${def.name} is already added'),
+          content: Text(
+            'You have $alreadyAdded ${def.name} '
+            'service${alreadyAdded == 1 ? '' : 's'}. Add another instance, '
+            'for example for a second server?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Add another'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
     final instance = await ref
         .read(configProvider.notifier)
         .addIntegration(def);
@@ -71,17 +88,35 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
         padding: const EdgeInsets.only(bottom: 88),
         children: [
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
             child: TextField(
               decoration: const InputDecoration(
                 prefixIcon: Icon(Icons.search),
                 hintText: 'Search services',
               ),
-              onChanged: (v) => setState(() => _query = v),
+              onChanged: (v) =>
+                  setState(() => _filter = _filter.copyWith(query: v)),
             ),
           ),
+          _FilterChips(
+            filter: _filter,
+            onChanged: (f) => setState(() => _filter = f),
+          ),
+          if (_filter.isActive &&
+              !groups.values
+                  .expand((d) => d)
+                  .any(
+                    (d) =>
+                        _filter.matches(d, addedCount: addedCount[d.slug] ?? 0),
+                  ))
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: Text('No services match these filters')),
+            ),
           for (final MapEntry(key: category, value: defs) in groups.entries)
-            if (defs.any(_matches)) ...[
+            if (defs.any(
+              (d) => _filter.matches(d, addedCount: addedCount[d.slug] ?? 0),
+            )) ...[
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                 child: Text(
@@ -89,7 +124,9 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
               ),
-              for (final def in defs.where(_matches))
+              for (final def in defs.where(
+                (d) => _filter.matches(d, addedCount: addedCount[d.slug] ?? 0),
+              ))
                 ListTile(
                   leading: Icon(integrationIcon(def.icon)),
                   title: Text(def.name),
@@ -100,10 +137,52 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                   trailing: IconButton(
                     tooltip: 'Add ${def.name}',
                     icon: const Icon(Icons.add_circle_outline),
-                    onPressed: () => _add(def),
+                    onPressed: () => _add(def, addedCount[def.slug] ?? 0),
                   ),
                 ),
             ],
+        ],
+      ),
+    );
+  }
+}
+
+class _FilterChips extends StatelessWidget {
+  const _FilterChips({required this.filter, required this.onChanged});
+  final CatalogFilter filter;
+  final ValueChanged<CatalogFilter> onChanged;
+
+  Set<T> _toggle<T>(Set<T> set, T value) =>
+      set.contains(value) ? ({...set}..remove(value)) : {...set, value};
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          FilterChip(
+            label: const Text('Added'),
+            selected: filter.onlyAdded,
+            onSelected: (v) => onChanged(filter.copyWith(onlyAdded: v)),
+          ),
+          for (final t in IntegrationType.values)
+            FilterChip(
+              label: Text(t.label),
+              selected: filter.types.contains(t),
+              onSelected: (_) =>
+                  onChanged(filter.copyWith(types: _toggle(filter.types, t))),
+            ),
+          for (final c in IntegrationCategory.values)
+            FilterChip(
+              label: Text(c.label),
+              selected: filter.categories.contains(c),
+              onSelected: (_) => onChanged(
+                filter.copyWith(categories: _toggle(filter.categories, c)),
+              ),
+            ),
         ],
       ),
     );

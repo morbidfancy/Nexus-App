@@ -4,8 +4,8 @@ The centralized Android control center for **Nexus**, a self-hosted homelab
 ecosystem: monitoring, service catalog and launching, connectivity, container
 status and diagnostics. Built with **Flutter** for Android.
 
-> **Status: milestones M0 and M1 complete** (Flutter project, read-only network
-> core, service model, central URL resolver, profile import). Most of
+> **Status: milestones M0–M2 complete** (Flutter project, read-only network
+> core, service model, central URL resolver, profile import, catalog features). Most of
 > [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) is still **planned, not built**:
 > see [Implemented vs planned](#implemented-vs-planned) and
 > [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -33,13 +33,15 @@ GET and HEAD, and it never changes infrastructure.
 |---|---|
 | Flutter Android project, strict lints, CI (format, analyze, test, debug APK) | ✅ M0 |
 | Read-only HTTP client, secret redaction, health probe with Authentik sign-in detection | ✅ M0 |
-| Service catalog of 27 integration targets with support levels; dynamic registration | ✅ M1 (catalog features such as favorites-only filter, import/export and duplicate detection are M2) |
+| Service catalog of 27 integration targets with support levels; dynamic registration | ✅ M1 |
 | Instances with URL override, custom domain, subdomain, path, direct IP:port, private endpoints | ✅ M1 |
 | Central URL resolver with precedence and URL states (generated, configured, verified, reachable, unavailable) | ✅ M1 |
 | Persistent, versioned settings with migration that preserves saved URLs | ✅ M1 |
 | Profile import (base domain, protocol, path, subdomain overrides) | ✅ M1 |
 | Open in external browser; manual unauthenticated checks | ✅ M1 |
-| Catalog search, favorites, recents, import/export, duplicate detection | 🗓 M2 |
+| Catalog search and filters (category, support level, added); favorites; recently opened; custom categories | ✅ M2 |
+| Config export/import without secrets; duplicate detection on add, edit and import; Check all | ✅ M2 |
+| Live service discovery (from Traefik, Docker or managers) | 🗓 M5, with integrations |
 | Configurable dashboard widgets, Command Center search | 🗓 M3 |
 | Monitoring agent, host metrics, offline cache | 🗓 M4 |
 | Dockhand, Authentik, Infisical, Traefik, Beszel, ARR, QUI, containers | 🗓 M5 |

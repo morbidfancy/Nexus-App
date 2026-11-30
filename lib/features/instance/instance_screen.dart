@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/health/probe.dart';
 import '../../core/net/url_validation.dart';
+import '../../domain/catalog.dart';
 import '../../domain/integration.dart';
 import '../../domain/service_instance.dart';
 import '../../domain/slug.dart';
@@ -62,6 +63,20 @@ class InstanceScreen extends ConsumerWidget {
             IntegrationTypeChip(integration.type),
           ] else
             const Text('Custom service · reachability only'),
+          for (final d in findDuplicates(
+            instance,
+            config.instances.where((i) => i.id != instance.id),
+            config.url,
+            resolver: ref.watch(resolverProvider),
+          ))
+            Card(
+              color: Theme.of(context).colorScheme.tertiaryContainer,
+              child: ListTile(
+                leading: const Icon(Icons.content_copy_outlined),
+                title: Text('Possible duplicate of ${d.other.displayName}'),
+                subtitle: Text(d.reason),
+              ),
+            ),
           const SizedBox(height: 16),
           Text('Addresses', style: Theme.of(context).textTheme.titleMedium),
           for (final c in _connectivities(instance))
@@ -210,6 +225,7 @@ class _ConfigForm extends ConsumerStatefulWidget {
 
 class _ConfigFormState extends ConsumerState<_ConfigForm> {
   late final _name = TextEditingController(text: widget.instance.displayName);
+  late final _category = TextEditingController(text: widget.instance.category);
   late final _override = TextEditingController(
     text: widget.instance.urlOverride,
   );
@@ -235,6 +251,7 @@ class _ConfigFormState extends ConsumerState<_ConfigForm> {
   void dispose() {
     for (final c in [
       _name,
+      _category,
       _override,
       _customDomain,
       _subdomain,
@@ -300,6 +317,7 @@ class _ConfigFormState extends ConsumerState<_ConfigForm> {
         .updateInstance(
           widget.instance.copyWith(
             displayName: _opt(_name) ?? widget.instance.displayName,
+            category: _customCategory(),
             urlOverride: override,
             customDomain: customDomain,
             subdomain: subdomain,
@@ -312,6 +330,17 @@ class _ConfigFormState extends ConsumerState<_ConfigForm> {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(_overrideWarning ?? 'Saved')));
     }
+  }
+
+  /// A category equal to the integration's own is not stored as custom.
+  String? _customCategory() {
+    final value = _opt(_category);
+    final builtIn = ref
+        .read(registryProvider)
+        .lookup(widget.instance.integrationSlug)
+        ?.category
+        .label;
+    return value == builtIn ? null : value;
   }
 
   Future<void> _addEndpoint() async {
@@ -343,6 +372,31 @@ class _ConfigFormState extends ConsumerState<_ConfigForm> {
         ),
         const SizedBox(height: 12),
         TextField(controller: _name, decoration: deco('Display name', 'name')),
+        TextField(
+          controller: _category,
+          decoration: deco(
+            'Category',
+            'category',
+            effectiveCategory(
+              widget.instance,
+              ref
+                  .read(registryProvider)
+                  .lookup(widget.instance.integrationSlug),
+            ),
+          ),
+        ),
+        Wrap(
+          spacing: 6,
+          children: [
+            for (final c in knownCategories(
+              ref.read(configProvider).value?.instances ?? const [],
+            ))
+              ActionChip(
+                label: Text(c),
+                onPressed: () => setState(() => _category.text = c),
+              ),
+          ],
+        ),
         TextField(
           controller: _override,
           keyboardType: TextInputType.url,

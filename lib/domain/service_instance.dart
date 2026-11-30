@@ -103,6 +103,8 @@ class ServiceInstance {
     this.direct,
     this.privateEndpoints = const [],
     this.favorite = false,
+    this.category,
+    this.lastOpenedAt,
   });
 
   final String id;
@@ -133,6 +135,12 @@ class ServiceInstance {
 
   final bool favorite;
 
+  /// User-defined category name; overrides the integration's category.
+  final String? category;
+
+  /// When the service was last opened from Nexus Pulse (for "recent").
+  final DateTime? lastOpenedAt;
+
   ServiceInstance copyWith({
     String? displayName,
     Object? urlOverride = _unset,
@@ -142,6 +150,8 @@ class ServiceInstance {
     Object? direct = _unset,
     List<PrivateEndpoint>? privateEndpoints,
     bool? favorite,
+    Object? category = _unset,
+    DateTime? lastOpenedAt,
   }) {
     return ServiceInstance(
       id: id,
@@ -164,6 +174,10 @@ class ServiceInstance {
           : direct as DirectAddress?,
       privateEndpoints: privateEndpoints ?? this.privateEndpoints,
       favorite: favorite ?? this.favorite,
+      category: identical(category, _unset)
+          ? this.category
+          : category as String?,
+      lastOpenedAt: lastOpenedAt ?? this.lastOpenedAt,
     );
   }
 
@@ -180,6 +194,9 @@ class ServiceInstance {
     if (direct != null) 'direct': direct!.toJson(),
     'privateEndpoints': [for (final e in privateEndpoints) e.toJson()],
     'favorite': favorite,
+    if (category != null) 'category': category,
+    if (lastOpenedAt != null)
+      'lastOpenedAt': lastOpenedAt!.toUtc().toIso8601String(),
   };
 
   /// Parses untrusted JSON. Returns null when required fields are missing;
@@ -216,6 +233,11 @@ class ServiceInstance {
                 .toList()
           : const [],
       favorite: json['favorite'] == true,
+      category: str('category'),
+      lastOpenedAt: switch (json['lastOpenedAt']) {
+        final String s => DateTime.tryParse(s),
+        _ => null,
+      },
     );
   }
 }
