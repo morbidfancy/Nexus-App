@@ -1,0 +1,15 @@
+{
+  "expo": {
+    "name": "Nexus",
+    "slug": "nexus-app",
+    "scheme": "nexus",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "ios": { "bundleIdentifier": "com.nexus.app", "supportsTablet": true },
+    "android": { "package": "com.nexus.app", "edgeToEdgeEnabled": true },
+    "plugins": ["expo-router", "expo-secure-store"],
+    "experiments": { "typedRoutes": true }
+  }
+}

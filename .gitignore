@@ -1,0 +1,11 @@
+node_modules/
+.expo/
+dist/
+dist-check/
+web-build/
+expo-env.d.ts
+ios/
+android/
+*.log
+.env*.local
+coverage/
