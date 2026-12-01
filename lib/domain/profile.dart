@@ -13,6 +13,7 @@ enum NotificationPreference {
 
 String connectivityKey(Connectivity c) => switch (c) {
   TraefikRoute() => 'route',
+  TraefikVia(:final kind) => 'route-via:${kind.name}',
   DirectConnection() => 'direct',
   PrivateConnection(:final kind) => 'private:${kind.name}',
 };
@@ -20,6 +21,11 @@ String connectivityKey(Connectivity c) => switch (c) {
 Connectivity? connectivityFromKey(Object? key) => switch (key) {
   'route' => const TraefikRoute(),
   'direct' => const DirectConnection(),
+  final String k when k.startsWith('route-via:') =>
+    switch (NetworkKind.fromName(k.substring('route-via:'.length))) {
+      final NetworkKind kind => TraefikVia(kind),
+      null => null,
+    },
   final String k when k.startsWith('private:') => switch (NetworkKind.fromName(
     k.substring('private:'.length),
   )) {
@@ -31,6 +37,7 @@ Connectivity? connectivityFromKey(Object? key) => switch (key) {
 
 String connectivityLabel(Connectivity c) => switch (c) {
   TraefikRoute() => 'Traefik route (may be public)',
+  TraefikVia(:final kind) => 'Traefik over ${kind.label}',
   DirectConnection() => 'Direct IP and port',
   PrivateConnection(:final kind) => kind.label,
 };
@@ -38,6 +45,9 @@ String connectivityLabel(Connectivity c) => switch (c) {
 /// Every connectivity a profile can list.
 final allConnectivities = <Connectivity>[
   for (final k in NetworkKind.values) PrivateConnection(k),
+  const TraefikVia(NetworkKind.tailscale),
+  const TraefikVia(NetworkKind.lan),
+  const TraefikVia(NetworkKind.wireguard),
   const DirectConnection(),
   const TraefikRoute(),
 ];
@@ -105,7 +115,14 @@ class NexusProfile {
     if (id is! String || id.isEmpty || name is! String) return null;
     final order = <Connectivity>[];
     final raw = json['order'];
-    if (raw is List) {
+    final previous = _previousDefaults[id];
+    if (previous != null &&
+        raw is List &&
+        raw.length == previous.length &&
+        [for (var i = 0; i < raw.length; i++) raw[i] == previous[i]]
+            .every((x) => x)) {
+      order.addAll((id == 'home' ? homeProfile : remoteProfile).order);
+    } else if (raw is List) {
       for (final k in raw) {
         final c = connectivityFromKey(k);
         if (c != null && !order.contains(c)) order.add(c);
@@ -139,7 +156,9 @@ const homeProfile = NexusProfile(
   name: 'Home',
   order: [
     PrivateConnection(NetworkKind.lan),
+    TraefikVia(NetworkKind.lan),
     PrivateConnection(NetworkKind.tailscale),
+    TraefikVia(NetworkKind.tailscale),
     PrivateConnection(NetworkKind.wireguard),
     DirectConnection(),
     TraefikRoute(),
@@ -151,11 +170,31 @@ const remoteProfile = NexusProfile(
   name: 'Remote',
   order: [
     PrivateConnection(NetworkKind.tailscale),
+    TraefikVia(NetworkKind.tailscale),
     PrivateConnection(NetworkKind.wireguard),
+    TraefikVia(NetworkKind.wireguard),
     PrivateConnection(NetworkKind.pangolin),
     PrivateConnection(NetworkKind.twingate),
   ],
 );
+
+/// Default orders shipped before "Traefik over …" existed. A saved default
+/// profile with exactly this order is upgraded to the current default.
+const _previousDefaults = {
+  'home': [
+    'private:lan',
+    'private:tailscale',
+    'private:wireguard',
+    'direct',
+    'route',
+  ],
+  'remote': [
+    'private:tailscale',
+    'private:wireguard',
+    'private:pangolin',
+    'private:twingate',
+  ],
+};
 
 class ProfilePrefs {
   ProfilePrefs({required List<NexusProfile> profiles, required String activeId})

@@ -6,6 +6,7 @@ import 'app/app.dart';
 import 'data/config_repository.dart';
 import 'data/metrics_cache.dart';
 import 'state/providers.dart';
+import 'state/timeline.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,6 +17,7 @@ void main() {
       overrides: [
         configRepositoryProvider.overrideWithValue(repository),
         metricsCacheProvider.overrideWithValue(MetricsCache(store)),
+        timelineStoreProvider.overrideWithValue(store),
       ],
       child: const NexusPulseApp(),
     ),

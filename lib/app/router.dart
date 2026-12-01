@@ -7,10 +7,12 @@ import '../features/connectivity/connectivity_screen.dart';
 import '../features/connectivity/profiles_screen.dart';
 import '../features/dashboard/dashboard_edit_screen.dart';
 import '../features/dashboard/dashboard_screen.dart';
+import '../features/diagnostics/diagnostics_screen.dart';
 import '../features/host/containers_screen.dart';
 import '../features/host/host_screen.dart';
 import '../features/instance/instance_screen.dart';
 import '../features/settings/pairing.dart';
+import '../features/timeline/timeline_screen.dart';
 import '../features/settings/settings_screen.dart';
 
 GoRouter createRouter() => GoRouter(
@@ -54,6 +56,12 @@ GoRouter createRouter() => GoRouter(
     ),
     GoRoute(path: '/command', builder: (_, _) => const CommandCenterScreen()),
     GoRoute(path: '/profiles', builder: (_, _) => const ProfilesScreen()),
+    GoRoute(path: '/timeline', builder: (_, _) => const TimelineScreen()),
+    GoRoute(
+      path: '/diagnostics',
+      builder: (_, state) =>
+          DiagnosticsScreen(instanceId: state.uri.queryParameters['service']),
+    ),
     GoRoute(
       path: '/connectivity',
       builder: (_, _) => const ConnectivityScreen(),

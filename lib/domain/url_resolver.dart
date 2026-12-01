@@ -26,6 +26,19 @@ class DirectConnection extends Connectivity {
   int get hashCode => 1;
 }
 
+/// The Traefik route (same URL, TLS name and Host header), but connected to
+/// Traefik's address on a private network such as Tailscale. This reaches
+/// services when their domain resolves somewhere unreachable, for example
+/// through a VPN app's DNS.
+class TraefikVia extends Connectivity {
+  const TraefikVia(this.kind);
+  final NetworkKind kind;
+  @override
+  bool operator ==(Object other) => other is TraefikVia && other.kind == kind;
+  @override
+  int get hashCode => kind.hashCode + 100;
+}
+
 /// A private-network endpoint of one kind (Tailscale, LAN, ...).
 class PrivateConnection extends Connectivity {
   const PrivateConnection(this.kind);
@@ -59,6 +72,9 @@ enum UrlSource {
 
   /// 6. Selected private-network endpoint.
   private,
+
+  /// The Traefik route connected to Traefik's private address.
+  routeVia,
 }
 
 /// How much is known about a URL. Generated URLs are never shown as verified
@@ -79,26 +95,39 @@ sealed class Resolution {
 }
 
 class ResolvedUrl extends Resolution {
-  const ResolvedUrl(this.uri, this.source);
+  const ResolvedUrl(this.uri, this.source, {this.connectTo});
   final Uri uri;
   final UrlSource source;
+
+  /// When set (`host` or `host:port`), connect here instead of the address
+  /// [uri]'s host resolves to, keeping [uri]'s host for TLS and HTTP.
+  final String? connectTo;
+
+  /// Key for check results. Distinct for the same URL reached another way;
+  /// the fragment is never sent over the network.
+  Uri get checkKey =>
+      connectTo == null ? uri : uri.replace(fragment: 'via=$connectTo');
 
   bool get isGenerated => source == UrlSource.generated;
 
   /// The Traefik route may be public; private and direct endpoints are not
   /// assumed to be.
   bool get mayBePublic => switch (source) {
-    UrlSource.direct || UrlSource.private => false,
+    UrlSource.direct || UrlSource.private || UrlSource.routeVia => false,
     _ => true,
   };
 
   @override
   bool operator ==(Object other) =>
-      other is ResolvedUrl && other.uri == uri && other.source == source;
+      other is ResolvedUrl &&
+      other.uri == uri &&
+      other.source == source &&
+      other.connectTo == connectTo;
   @override
-  int get hashCode => Object.hash(uri, source);
+  int get hashCode => Object.hash(uri, source, connectTo);
   @override
-  String toString() => 'ResolvedUrl($uri, $source)';
+  String toString() =>
+      'ResolvedUrl($uri, $source${connectTo == null ? '' : ' via $connectTo'})';
 }
 
 class NotResolvable extends Resolution {
@@ -126,6 +155,12 @@ class UrlResolver {
       TraefikRoute() => _route(instance, settings, integration),
       DirectConnection() => _direct(instance),
       PrivateConnection(:final kind) => _private(instance, kind),
+      TraefikVia(:final kind) => _routeVia(
+        instance,
+        settings,
+        integration,
+        kind,
+      ),
     };
   }
 
@@ -197,6 +232,28 @@ class UrlResolver {
       Uri(scheme: settings.protocol, host: '$label.$base', path: path),
       source,
     );
+  }
+
+  Resolution _routeVia(
+    ServiceInstance instance,
+    UrlSettings settings,
+    IntegrationDefinition? integration,
+    NetworkKind kind,
+  ) {
+    final address = settings.traefikAddresses[kind.name];
+    if (address == null) {
+      return NotResolvable(
+        'No Traefik address on ${kind.label} set in Settings',
+      );
+    }
+    final route = _route(instance, settings, integration);
+    if (route is! ResolvedUrl) return route;
+    if (route.source == UrlSource.serviceOverride) {
+      return const NotResolvable(
+        'Uses its own URL override, which may not go through Traefik',
+      );
+    }
+    return ResolvedUrl(route.uri, UrlSource.routeVia, connectTo: address);
   }
 
   Resolution _direct(ServiceInstance instance) {

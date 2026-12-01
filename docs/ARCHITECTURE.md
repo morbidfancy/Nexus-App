@@ -1,6 +1,6 @@
 # Nexus Pulse — Architecture
 
-Describes what is **implemented** (milestones M0–M6). Planned work is in
+Describes what is **implemented** (milestones M0–M6 and M7 part 1). Planned work is in
 [ROADMAP.md](ROADMAP.md).
 
 ## Layers
@@ -317,3 +317,35 @@ phone (Nexus Pulse) --Tailscale, GET + Bearer token--> agent on Nexus
   differs from the pinned one. Removing a paired host calls self-revoke.
 - **Multiple hosts.** Every host widget shows a section per host when several
   are configured.
+
+## VPN apps, diagnostics and activity (M7 part 1)
+
+- **`TraefikVia(kind)`** (`lib/domain/url_resolver.dart`) resolves the Traefik
+  route with `connectTo` set to `UrlSettings.traefikAddresses[kind]`.
+  - `ResolvedUrl.checkKey` adds `#via=…` so results for the same URL reached
+    another way stay separate. The fragment is never sent.
+  - `clientConnectingTo` (`lib/core/net/connect_override.dart`) opens the TCP
+    connection to that address and does TLS with the URL host (SNI and
+    verification). It ignores environment proxies.
+  - Tests cover plain HTTP and real HTTPS with a certificate for a domain that
+    never resolves, including that a wrong host name fails verification.
+  - Service checks and integrations use it; default profiles include it, and
+    saved default profiles are upgraded.
+- **Diagnostics.**
+  - `lib/core/diagnostics/trace.dart` gathers DNS, TCP and HTTP facts plus VPN
+    interfaces.
+  - `lib/domain/diagnosis.dart` turns them into a `Finding` (verdict, likely
+    cause, suggestions). It is pure and tested per scenario: unbraid stand-in
+    addresses, MagicDNS while unbraid is on, no route or refused on
+    Tailscale, LAN away from home, TLS mismatch, and others.
+  - `lib/state/diagnostics.dart` runs every address the active profile allows
+    and every monitoring agent. `/diagnostics` shows the results and copies a
+    report without credentials.
+- **VPN banner.** Shown on the dashboard while a VPN is detected and the
+  profile may use the public route or no Traefik Tailscale address is set.
+- **Activity timeline.**
+  - `lib/domain/timeline.dart` and `lib/state/timeline.dart`.
+  - Records transitions only (service down/up, host offline/online, container
+    stopped/unhealthy/recovered) and profile switches, pairing, host removal
+    and imports.
+  - Persisted on the device, newest first, capped at 500; shown at `/timeline`.

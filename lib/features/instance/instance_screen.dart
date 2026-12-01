@@ -11,6 +11,7 @@ import '../../domain/integration.dart';
 import '../../domain/service_instance.dart';
 import '../../domain/slug.dart';
 import '../../domain/url_resolver.dart';
+import '../../domain/url_settings.dart';
 import '../../state/providers.dart';
 import '../../ui/widgets.dart';
 import 'integration_section.dart';
@@ -39,6 +40,12 @@ class InstanceScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(instance.displayName),
         actions: [
+          IconButton(
+            tooltip: 'Diagnose',
+            icon: const Icon(Icons.troubleshoot),
+            onPressed: () =>
+                unawaited(context.push('/diagnostics?service=${instance.id}')),
+          ),
           IconButton(
             tooltip: instance.favorite ? 'Remove favorite' : 'Add favorite',
             icon: Icon(instance.favorite ? Icons.star : Icons.star_border),
@@ -80,7 +87,7 @@ class InstanceScreen extends ConsumerWidget {
             ),
           const SizedBox(height: 16),
           Text('Addresses', style: Theme.of(context).textTheme.titleMedium),
-          for (final c in _connectivities(instance))
+          for (final c in _connectivities(instance, config.url))
             _AddressRow(instance: instance, connectivity: c),
           const Divider(height: 32),
           IntegrationSection(
@@ -94,8 +101,13 @@ class InstanceScreen extends ConsumerWidget {
     );
   }
 
-  List<Connectivity> _connectivities(ServiceInstance i) => [
+  List<Connectivity> _connectivities(
+    ServiceInstance i,
+    UrlSettings settings,
+  ) => [
     const TraefikRoute(),
+    for (final kind in NetworkKind.values)
+      if (settings.traefikAddresses.containsKey(kind.name)) TraefikVia(kind),
     if (i.direct != null) const DirectConnection(),
     for (final kind in NetworkKind.values)
       if (i.privateEndpoints.any((e) => e.kind == kind))
@@ -135,6 +147,7 @@ class InstanceScreen extends ConsumerWidget {
 
 String _connectivityLabel(Connectivity c) => switch (c) {
   TraefikRoute() => 'Traefik route',
+  TraefikVia(:final kind) => 'Traefik over ${kind.label}',
   DirectConnection() => 'Direct IP and port',
   PrivateConnection(:final kind) => kind.label,
 };
@@ -176,11 +189,11 @@ class _AddressRow extends ConsumerWidget {
                     style: Theme.of(context).textTheme.labelLarge,
                   ),
                 ),
-                UrlStateChip(urlState(url, checks[url.uri]?.result)),
+                UrlStateChip(urlState(url, checks[url.checkKey]?.result)),
               ],
             ),
             SelectableText(url.uri.toString()),
-            if (checks[url.uri]?.result case final result?)
+            if (checks[url.checkKey]?.result case final result?)
               Text(
                 describeHealth(result),
                 style: Theme.of(context).textTheme.bodySmall,
@@ -194,7 +207,7 @@ class _AddressRow extends ConsumerWidget {
                 ),
                 if (integration?.type != IntegrationType.link)
                   TextButton.icon(
-                    onPressed: checking.contains(url.uri)
+                    onPressed: checking.contains(url.checkKey)
                         ? null
                         : () => unawaited(
                             ref
@@ -204,7 +217,7 @@ class _AddressRow extends ConsumerWidget {
                                   integration?.healthCheck ?? const ProbeSpec(),
                                 ),
                           ),
-                    icon: checking.contains(url.uri)
+                    icon: checking.contains(url.checkKey)
                         ? const SizedBox.square(
                             dimension: 16,
                             child: CircularProgressIndicator(strokeWidth: 2),

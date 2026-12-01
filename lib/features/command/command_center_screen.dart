@@ -79,7 +79,10 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
         );
       case NavigateResult(:final route):
         context.pop();
-        if (route == '/dashboard/edit' || route.startsWith('/host/')) {
+        if (route == '/dashboard/edit' ||
+            route == '/timeline' ||
+            route == '/diagnostics' ||
+            route.startsWith('/host/')) {
           unawaited(context.push(route));
         } else {
           context.go(route);

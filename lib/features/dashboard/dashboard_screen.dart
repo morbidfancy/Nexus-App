@@ -12,6 +12,8 @@ import '../../domain/freshness.dart';
 import '../../domain/service_instance.dart';
 import '../../domain/url_resolver.dart';
 import '../../integrations/adapter.dart';
+import '../../state/diagnostics.dart';
+import '../../state/timeline.dart';
 import '../../state/providers.dart';
 import '../host/host_widgets.dart';
 import '../../ui/widgets.dart';
@@ -40,6 +42,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     _lifecycle = AppLifecycleListener(
       onResume: () {
         _foreground = true;
+        ref.invalidate(vpnProvider);
         unawaited(_refreshHosts());
         _schedule(_interval, runNow: _interval != null);
       },
@@ -53,6 +56,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   // Monitoring is core: load cached readings, then fetch once on open even
   // when service checks are manual.
   Future<void> _refreshHosts() async {
+    await ref.read(timelineProvider.notifier).load();
     final metrics = ref.read(hostMetricsProvider.notifier);
     await metrics.loadCache();
     await metrics.refreshAll();
@@ -203,6 +207,7 @@ class _Body extends ConsumerWidget {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(12),
       children: [
+        const _VpnBanner(),
         if (config.url.baseDomain == null)
           const _Notice(
             'No base domain set. Generated service URLs need one: set it in '
@@ -336,7 +341,7 @@ class _HealthBody extends ConsumerWidget {
               checks,
             )
             case final choice?)
-          choice.url.uri,
+          choice.url.checkKey,
     ];
     final summary = HealthSummary.of(routes.map((u) => checks[u]?.result));
     final records = [for (final u in routes) ?checks[u]];
@@ -524,7 +529,9 @@ class _InstanceTile extends ConsumerWidget {
       ),
       trailing: choice == null
           ? null
-          : UrlStateChip(urlState(choice.url, checks[choice.url.uri]?.result)),
+          : UrlStateChip(
+              urlState(choice.url, checks[choice.url.checkKey]?.result),
+            ),
       onTap: () => unawaited(context.push('/instance/${instance.id}')),
     );
   }
@@ -553,6 +560,72 @@ class _ReportSummary extends StatelessWidget {
     return Text(
       text,
       style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color),
+    );
+  }
+}
+
+/// Shown while a VPN app (such as unbraid) is active and the profile or
+/// settings may route services through its exit.
+class _VpnBanner extends ConsumerWidget {
+  const _VpnBanner();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final vpn = ref.watch(vpnProvider).value ?? const [];
+    final config = ref.watch(configProvider).value;
+    if (vpn.isEmpty || config == null) return const SizedBox.shrink();
+    final profile = config.profiles.active;
+    final hasViaTs = config.url.traefikAddresses.containsKey('tailscale');
+    final remote = config.profiles.profiles
+        .where((p) => !p.allowsPublicRoute && p.id != profile.id)
+        .firstOrNull;
+    if (!profile.allowsPublicRoute && hasViaTs) return const SizedBox.shrink();
+    return Card(
+      color: Theme.of(context).colorScheme.secondaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'A VPN app is active (${vpn.join(', ')})',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              [
+                if (profile.allowsPublicRoute)
+                  'The ${profile.name} profile may send services out through '
+                      'the VPN exit.',
+                if (!hasViaTs)
+                  'Set Traefik’s Tailscale address to reach services through '
+                      'Tailscale.',
+              ].join(' '),
+            ),
+            Wrap(
+              spacing: 8,
+              children: [
+                if (profile.allowsPublicRoute && remote != null)
+                  TextButton(
+                    onPressed: () => ref
+                        .read(configProvider.notifier)
+                        .setActiveProfile(remote.id),
+                    child: Text('Switch to ${remote.name}'),
+                  ),
+                TextButton(
+                  onPressed: () => unawaited(context.push('/diagnostics')),
+                  child: const Text('Diagnose'),
+                ),
+                if (!hasViaTs)
+                  TextButton(
+                    onPressed: () => context.go('/settings'),
+                    child: const Text('Settings'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

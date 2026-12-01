@@ -12,6 +12,7 @@ import '../../domain/url_settings.dart';
 import '../../state/providers.dart';
 import '../../ui/widgets.dart';
 import 'monitoring_settings.dart';
+import 'traefik_addresses.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -277,6 +278,8 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
             ListTile(dense: true, title: Text(e.key), trailing: Text(e.value)),
         ],
         const SizedBox(height: 24),
+        TraefikAddressesSection(widget.settings),
+        const SizedBox(height: 24),
         Text('Connectivity', style: Theme.of(context).textTheme.titleMedium),
         ListTile(
           contentPadding: EdgeInsets.zero,
@@ -293,6 +296,24 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
           title: const Text('Connectivity status'),
           subtitle: const Text('Reachability and latency per network'),
           onTap: () => unawaited(context.push('/connectivity')),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.troubleshoot),
+          title: const Text('Diagnostics'),
+          subtitle: const Text(
+            'Why something is unreachable, step by step (VPN and unbraid aware)',
+          ),
+          onTap: () => unawaited(context.push('/diagnostics')),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.history),
+          title: const Text('Activity'),
+          subtitle: const Text(
+            'Outages, recoveries, container problems, changes',
+          ),
+          onTap: () => unawaited(context.push('/timeline')),
         ),
         const SizedBox(height: 24),
         const MonitoringSettings(),

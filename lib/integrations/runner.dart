@@ -2,6 +2,7 @@ import 'package:http/http.dart' as http;
 
 import '../core/health/health_result.dart';
 import '../core/health/probe.dart';
+import '../core/net/connect_override.dart';
 import '../core/net/read_only_client.dart';
 import '../domain/freshness.dart';
 import '../domain/integration.dart';
@@ -77,6 +78,7 @@ Future<IntegrationRun> runIntegration({
   IntegrationDefinition? integration,
   UrlResolver resolver = const UrlResolver(),
   List<Connectivity>? order,
+  http.Client Function(String connectTo)? viaClient,
 }) async {
   final candidates = apiCandidates(
     instance,
@@ -95,17 +97,22 @@ Future<IntegrationRun> runIntegration({
     );
   }
   // Read-only, plus only this adapter's documented login calls.
-  final client = _NonClosing(
-    ReadOnlyClient(rawClient, allowedWrites: adapter.allowedWrites),
-  );
   IntegrationRun? last;
   for (final url in candidates) {
+    // "Traefik over Tailscale" connects to Traefik's private address.
+    final base = url.connectTo == null
+        ? rawClient
+        : (viaClient ?? clientConnectingTo)(url.connectTo!);
+    // Read-only, plus only this adapter's documented login calls.
+    final client = _NonClosing(
+      ReadOnlyClient(base, allowedWrites: adapter.allowedWrites),
+    );
     if (url.isGenerated) {
-      final previous = checks[url.uri]?.result;
+      final previous = checks[url.checkKey]?.result;
       final confirmed = switch (previous) {
         Verified() || Reachable() || NeedsSignIn() => previous,
         _ => await probe(
-          ReadOnlyClient(rawClient),
+          ReadOnlyClient(base),
           url.uri,
           integration?.healthCheck ?? const ProbeSpec(),
         ),

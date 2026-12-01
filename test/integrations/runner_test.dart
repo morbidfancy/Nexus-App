@@ -6,6 +6,7 @@ import 'package:nexus_pulse/domain/builtin_integrations.dart';
 import 'package:nexus_pulse/domain/freshness.dart';
 import 'package:nexus_pulse/domain/integration.dart';
 import 'package:nexus_pulse/domain/service_instance.dart';
+import 'package:nexus_pulse/domain/url_resolver.dart';
 import 'package:nexus_pulse/domain/url_settings.dart';
 import 'package:nexus_pulse/integrations/adapter.dart';
 import 'package:nexus_pulse/integrations/adapters.dart';
@@ -131,4 +132,41 @@ void main() {
     final result = await run(radarr(), client);
     expect((result.report as ReportError).kind, ReportErrorKind.signInRequired);
   });
+
+  test(
+    'Traefik over Tailscale uses a connection to the configured address',
+    () async {
+      final connected = <String>[];
+      final result = await runIntegration(
+        adapter: adapterFor('radarr')!,
+        instance: radarr(),
+        settings: const UrlSettings(
+          baseDomain: 'example.com',
+          traefikAddresses: {'tailscale': '100.64.0.5'},
+        ),
+        secrets: {'apiKey': 'SECRET'},
+        checks: const {},
+        rawClient: MockClient(
+          (_) async => throw StateError('raw client must not be used'),
+        ),
+        clock: () => t,
+        integration: registry.lookup('radarr'),
+        order: const [TraefikVia(NetworkKind.tailscale)],
+        viaClient: (connectTo) {
+          connected.add(connectTo);
+          return MockClient((r) async {
+            expect(
+              r.url.host,
+              'radarr.example.com',
+              reason: 'URL host kept for TLS and Host',
+            );
+            return arr(r);
+          });
+        },
+      );
+      expect(result.report, isA<ReportOk>());
+      expect(connected, isNotEmpty);
+      expect(connected.toSet(), {'100.64.0.5'});
+    },
+  );
 }

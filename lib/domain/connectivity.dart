@@ -64,14 +64,16 @@ EndpointChoice? chooseEndpoint(
   Map<Uri, CheckRecord> checks,
 ) {
   if (candidates.isEmpty) return null;
-  var index = candidates.indexWhere((c) => isUp(checks[c.uri]?.result));
+  var index = candidates.indexWhere((c) => isUp(checks[c.checkKey]?.result));
   final confirmed = index >= 0;
   if (!confirmed) index = 0;
   final url = candidates[index];
   final hasPrivate =
       instance.privateEndpoints.isNotEmpty || instance.direct != null;
   final isRoute =
-      url.source != UrlSource.private && url.source != UrlSource.direct;
+      url.source != UrlSource.private &&
+      url.source != UrlSource.direct &&
+      url.source != UrlSource.routeVia;
   return EndpointChoice(
     url: url,
     index: index,
@@ -115,7 +117,7 @@ List<ConnectivityStats> connectivityStats({
       );
       if (r is! ResolvedUrl) continue;
       s.endpoints++;
-      final result = checks[r.uri]?.result;
+      final result = checks[r.checkKey]?.result;
       if (result == null) continue;
       s.checked++;
       if (isUp(result)) {

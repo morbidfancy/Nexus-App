@@ -179,3 +179,23 @@ container-management credentials are separate.
   in order and the first that answers is used. A fallback, or use of the public
   route while private endpoints exist, is shown on the dashboard.
 - **Credentials.** Profiles never hold or change credentials or pairings.
+
+## D14 — VPN apps and "Traefik over" connections
+
+**Status: accepted (M7 part 1).**
+
+- **No embedded VPN.** Nexus Pulse does not include a VPN engine. unbraid stays
+  a separate app; the owner chose not to embed it, which would have required
+  relicensing under GPL-3.0.
+- **"Traefik over Tailscale/LAN/WireGuard."** This connectivity connects to
+  Traefik's private address while keeping the service domain for TLS (SNI and
+  certificate verification) and the `Host` header. That makes services
+  reachable when a VPN app resolves names on a remote exit.
+- **Restrictions.** It is not used for services with their own URL override,
+  which may not go through Traefik. The connection is always direct: no HTTP
+  proxy.
+- **VPN detection.** An active VPN is detected from the phone's network
+  interfaces (`tun*`, `wg*` and similar). Stand-in DNS answers from
+  198.18.0.0/15 are recognized as a sing-box-style VPN app.
+- **Diagnostics are read-only.** A lookup, a TCP connection that is closed
+  immediately, and the usual unauthenticated check. Suggestions are text only.

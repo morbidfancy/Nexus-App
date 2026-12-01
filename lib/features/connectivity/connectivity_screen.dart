@@ -134,7 +134,7 @@ class ConnectivityScreen extends ConsumerWidget {
               final choice = chooseEndpoint(i, candidates, checks);
               final latency = choice == null
                   ? null
-                  : latencyOf(checks[choice.url.uri]?.result);
+                  : latencyOf(checks[choice.url.checkKey]?.result);
               final notes = <String>[
                 if (choice == null) 'No address allowed in this profile',
                 if (choice != null) choice.url.uri.toString(),

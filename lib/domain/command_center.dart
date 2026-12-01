@@ -129,7 +129,7 @@ class CommandContext {
 
   HealthResult? lastResult(ServiceInstance i) {
     final route = routeOf(i);
-    return route == null ? null : checks[route.uri]?.result;
+    return route == null ? null : checks[route.checkKey]?.result;
   }
 }
 
@@ -146,6 +146,8 @@ const _screens = [
     'Widgets, layouts and refresh',
     '/dashboard/edit',
   ),
+  NavigateResult('Activity', 'Timeline of outages and changes', '/timeline'),
+  NavigateResult('Diagnostics', 'Why something is unreachable', '/diagnostics'),
 ];
 
 final _hostWords = RegExp(
@@ -194,6 +196,14 @@ List<CommandResult> searchCommands(String rawQuery, CommandContext ctx) {
     );
   }
   if (_settingsWords.hasMatch(query)) results.add(_screens[2]);
+  if (RegExp(r'\b(timeline|history|activity|events|outages?)\b')
+      .hasMatch(query)) {
+    results.add(_screens[4]);
+  }
+  if (RegExp(r'\b(diagnos\w*|reach\w*|unreachable|vpn|unbraid|proton)\b')
+      .hasMatch(query)) {
+    results.add(_screens[5]);
+  }
 
   final term = subject.replaceAll(_filler, ' ').trim();
   if (term.isNotEmpty) {

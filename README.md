@@ -4,7 +4,7 @@ The centralized Android control center for **Nexus**, a self-hosted homelab
 ecosystem: monitoring, service catalog and launching, connectivity, container
 status and diagnostics. Built with **Flutter** for Android.
 
-> **Status: milestones M0–M6 complete** (Flutter project, read-only network
+> **Status: milestones M0–M6 complete, M7 in progress** (Flutter project, read-only network
 > core, service model, central URL resolver, profile import, catalog features,
 > configurable dashboard, Command Center, host monitoring agent, container
 > monitoring, read-only integrations, connectivity profiles, QR pairing). The agent is not deployed on Nexus, and
@@ -30,6 +30,7 @@ GET and HEAD, and it never changes infrastructure.
 | [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) | Integration targets with candidate APIs and support levels, all **unverified** |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Architecture decisions, open questions and requirement conflicts |
 | [agent/README.md](agent/README.md) | Monitoring agent: metrics, API, configuration, security model |
+| [docs/VPN-APPS.md](docs/VPN-APPS.md) | Using Nexus Pulse with unbraid, Proton VPN and Tailscale |
 
 ## Implemented vs planned
 
@@ -57,7 +58,11 @@ GET and HEAD, and it never changes infrastructure.
 | Profiles (Home, Remote, custom): connectivity order, hidden services, layout, notification preference | ✅ M6 |
 | Controlled fallback between allowed addresses, latency, connectivity status screen | ✅ M6 |
 | QR pairing with single-use expiring codes, per-device scoped tokens, host identity pinning, revocation; multiple hosts on the dashboard | ✅ M6 (agent not deployed) |
-| Alerts, diagnostics, timeline, backups, history charts | 🗓 M7 |
+| Works next to VPN apps (unbraid, Proton VPN, Tailscale inside unbraid): VPN detection, "Traefik over Tailscale" | ✅ M7 part 1, see [docs/VPN-APPS.md](docs/VPN-APPS.md) |
+| Diagnostics: DNS, connection and HTTP per address with likely causes and suggested fixes; copyable report | ✅ M7 part 1 |
+| Activity timeline: outages, recoveries, container problems, profile and pairing changes | ✅ M7 part 1 |
+| Alerts and notifications (Android, ntfy/Gotify, Telegram, email) | 🗓 M7 part 2 |
+| History charts, backup monitoring | 🗓 M7 part 3 |
 | Home-screen widgets and advanced features | 🗓 M8 |
 | App lock, credentials UI, Authentik SSO for the app | 🗓 not yet scheduled |
 

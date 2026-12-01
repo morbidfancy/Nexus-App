@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 
 import '../core/health/health_result.dart';
 import '../core/health/probe.dart';
+import '../core/net/connect_override.dart';
 import '../core/net/read_only_client.dart';
 import '../data/app_config.dart';
 import '../data/config_repository.dart';
@@ -13,6 +14,8 @@ import '../core/monitoring/agent_client.dart';
 import '../domain/host_status.dart';
 import '../domain/monitored_host.dart';
 import '../domain/slug.dart';
+import '../domain/timeline.dart';
+import 'timeline.dart';
 import '../data/profile_import.dart';
 
 import 'package:pulse_metrics/pulse_metrics.dart';
@@ -61,6 +64,20 @@ final rawHttpClientProvider = Provider<http.Client>((ref) {
   final client = http.Client();
   ref.onDispose(client.close);
   return client;
+});
+
+/// Clients that connect to a fixed address (Traefik over Tailscale), cached
+/// per address. Raw: always wrap in a [ReadOnlyClient].
+final viaClientProvider = Provider<http.Client Function(String connectTo)>((
+  ref,
+) {
+  final cache = <String, http.Client>{};
+  ref.onDispose(() {
+    for (final c in cache.values) {
+      c.close();
+    }
+  });
+  return (connectTo) => cache[connectTo] ??= clientConnectingTo(connectTo);
 });
 
 /// The HTTP client the app uses. It refuses anything but GET/HEAD.
@@ -143,6 +160,9 @@ class ConfigController extends AsyncNotifier<AppConfig> {
   Future<ImportResult> importJson(String source) async {
     final result = importConfig(source, await future);
     await _update((_) => result.config);
+    await ref
+        .read(timelineProvider.notifier)
+        .record(EventKind.configImported, 'Configuration', result.summary);
     return result;
   }
 
@@ -205,6 +225,19 @@ class ConfigController extends AsyncNotifier<AppConfig> {
     await _update(
       (c) => c.copyWith(hosts: c.hosts.where((h) => h.id != id).toList()),
     );
+    if (host != null) {
+      await ref
+          .read(timelineProvider.notifier)
+          .record(
+            EventKind.hostRemoved,
+            host.name,
+            host.isPaired
+                ? (revoked
+                      ? 'revoked on the agent'
+                      : 'agent not reached; revoke on the host')
+                : '',
+          );
+    }
     return revoked;
   }
 
@@ -240,20 +273,33 @@ class ConfigController extends AsyncNotifier<AppConfig> {
         .read(secretStoreProvider)
         .write(id, MonitoredHost.tokenSecret, result.token);
     await _update((c) => c.copyWith(hosts: [...c.hosts, host]));
+    await ref
+        .read(timelineProvider.notifier)
+        .record(
+          EventKind.hostPaired,
+          host.name,
+          'scopes: ${result.scopes.map((s) => s.name).join(', ')}',
+        );
     return host;
   }
 
   /// Switches profile. Also switches the dashboard layout when the profile
   /// names one. Credentials and pairings are not touched.
-  Future<void> setActiveProfile(String id) => _update((c) {
-    final profiles = c.profiles.select(id);
-    final layout = profiles.active.dashboardLayoutId;
-    final dashboard =
-        layout != null && c.dashboard.layouts.any((l) => l.id == layout)
-        ? c.dashboard.select(layout)
-        : c.dashboard;
-    return c.copyWith(profiles: profiles, dashboard: dashboard);
-  });
+  Future<void> setActiveProfile(String id) async {
+    await _update((c) {
+      final profiles = c.profiles.select(id);
+      final layout = profiles.active.dashboardLayoutId;
+      final dashboard =
+          layout != null && c.dashboard.layouts.any((l) => l.id == layout)
+          ? c.dashboard.select(layout)
+          : c.dashboard;
+      return c.copyWith(profiles: profiles, dashboard: dashboard);
+    });
+    final name = (await future).profiles.active.name;
+    await ref
+        .read(timelineProvider.notifier)
+        .record(EventKind.profileSwitched, name);
+  }
 
   Future<void> setProfiles(ProfilePrefs prefs) =>
       _update((c) => c.copyWith(profiles: prefs));
@@ -285,6 +331,9 @@ class Checking extends Notifier<Set<Uri>> {
 }
 
 class HealthChecks extends Notifier<Map<Uri, CheckRecord>> {
+  /// Last known up/down per service, for timeline transitions.
+  final _serviceUp = <String, bool>{};
+
   @override
   Map<Uri, CheckRecord> build() => const {};
 
@@ -299,7 +348,7 @@ class HealthChecks extends Notifier<Map<Uri, CheckRecord>> {
     final registry = ref.read(registryProvider);
     final resolver = ref.read(resolverProvider);
     final profile = config.profiles.active;
-    final jobs = <(List<ResolvedUrl>, ProbeSpec)>[];
+    final jobs = <(ServiceInstance, List<ResolvedUrl>, ProbeSpec)>[];
     for (final i in config.instances) {
       final def = registry.lookup(i.integrationSlug);
       if (def?.type == IntegrationType.link) continue;
@@ -311,16 +360,36 @@ class HealthChecks extends Notifier<Map<Uri, CheckRecord>> {
         resolver: resolver,
       );
       if (candidates.isNotEmpty) {
-        jobs.add((candidates, def?.healthCheck ?? const ProbeSpec()));
+        jobs.add((i, candidates, def?.healthCheck ?? const ProbeSpec()));
       }
     }
     var next = 0;
     Future<void> worker() async {
       while (next < jobs.length) {
-        final (candidates, spec) = jobs[next++];
+        final (instance, candidates, spec) = jobs[next++];
+        HealthResult? last;
         for (final url in candidates) {
-          if (isUp(await check(url, spec))) break;
+          last = await check(url, spec);
+          if (isUp(last)) break;
         }
+        final up = isUp(last);
+        await ref
+            .read(timelineProvider.notifier)
+            .add(
+              transitionEvents(
+                previous: _serviceUp[instance.id],
+                now: up,
+                at: ref.read(clockProvider)().toUtc(),
+                subject: instance.displayName,
+                downKind: EventKind.serviceDown,
+                upKind: EventKind.serviceUp,
+                detail: switch (last) {
+                  Unavailable(:final reason) => reason,
+                  _ => '',
+                },
+              ),
+            );
+        _serviceUp[instance.id] = up;
       }
     }
 
@@ -331,10 +400,12 @@ class HealthChecks extends Notifier<Map<Uri, CheckRecord>> {
   /// URL that points somewhere unexpected never receives secrets.
   Future<HealthResult> check(ResolvedUrl url, ProbeSpec spec) async {
     final checking = ref.read(checkingProvider.notifier)
-      ..set(url.uri, active: true);
+      ..set(url.checkKey, active: true);
     try {
       final result = await probe(
-        ref.read(httpClientProvider),
+        url.connectTo == null
+            ? ref.read(httpClientProvider)
+            : ReadOnlyClient(ref.read(viaClientProvider)(url.connectTo!)),
         url.uri,
         ProbeSpec(
           path: spec.path,
@@ -344,11 +415,11 @@ class HealthChecks extends Notifier<Map<Uri, CheckRecord>> {
       );
       state = {
         ...state,
-        url.uri: CheckRecord(result, ref.read(clockProvider)()),
+        url.checkKey: CheckRecord(result, ref.read(clockProvider)()),
       };
       return result;
     } finally {
-      checking.set(url.uri, active: false);
+      checking.set(url.checkKey, active: false);
     }
   }
 }
@@ -358,6 +429,9 @@ final hostMetricsProvider =
     NotifierProvider<HostMetrics, Map<String, HostState>>(HostMetrics.new);
 
 class HostMetrics extends Notifier<Map<String, HostState>> {
+  final _hostUp = <String, bool>{};
+  final _containers = <String, Map<String, String>>{};
+
   bool _cacheLoaded = false;
 
   @override
@@ -446,8 +520,51 @@ class HostMetrics extends Notifier<Map<String, HostState>> {
         final now = ref.read(clockProvider)().toUtc();
         _set(host.id, HostState(snapshot: snapshot, fetchedAt: now));
         await ref.read(metricsCacheProvider).save(host.id, snapshot, now);
+        final containers = {
+          for (final c
+              in snapshot.containers.valueOrNull ?? const <ContainerInfo>[])
+            c.name: c.isStopped
+                ? 'stopped'
+                : (c.isUnhealthy || c.isRestarting)
+                ? 'unhealthy'
+                : 'ok',
+        };
+        await ref.read(timelineProvider.notifier).add([
+          ...transitionEvents(
+            previous: _hostUp[host.id],
+            now: true,
+            at: now,
+            subject: host.name,
+            downKind: EventKind.hostOffline,
+            upKind: EventKind.hostOnline,
+          ),
+          ...containerEvents(
+            previous: _containers[host.id] ?? const {},
+            current: containers,
+            at: now,
+            hostName: host.name,
+          ),
+        ]);
+        _hostUp[host.id] = true;
+        _containers[host.id] = containers;
       case final AgentError error:
         _set(host.id, current.copyWith(error: error, loading: false));
+        if (error.kind != AgentErrorKind.notInProfile) {
+          await ref
+              .read(timelineProvider.notifier)
+              .add(
+                transitionEvents(
+                  previous: _hostUp[host.id],
+                  now: false,
+                  at: ref.read(clockProvider)().toUtc(),
+                  subject: host.name,
+                  downKind: EventKind.hostOffline,
+                  upKind: EventKind.hostOnline,
+                  detail: error.message,
+                ),
+              );
+          _hostUp[host.id] = false;
+        }
     }
   }
 }
@@ -529,6 +646,7 @@ class IntegrationReports extends Notifier<Map<String, IntegrationRun>> {
             .lookup(instance.integrationSlug),
         resolver: ref.read(resolverProvider),
         order: config.profiles.active.order,
+        viaClient: ref.read(viaClientProvider),
       );
       state = {...state, instance.id: run};
       return run;
