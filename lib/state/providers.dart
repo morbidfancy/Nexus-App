@@ -22,6 +22,9 @@ import '../domain/integration.dart';
 import '../domain/service_instance.dart';
 import '../domain/url_resolver.dart';
 import '../domain/url_settings.dart';
+import '../integrations/adapter.dart';
+import '../integrations/adapters.dart';
+import '../integrations/runner.dart';
 
 /// Overridden in `main` (and in tests) with a real store.
 final configRepositoryProvider = Provider<ConfigRepository>(
@@ -46,12 +49,18 @@ final metricsCacheProvider = Provider<MetricsCache>(
 /// Injectable clock for freshness calculations and tests.
 final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 
-/// The only HTTP client the app uses. It refuses anything but GET/HEAD.
-final httpClientProvider = Provider<http.Client>((ref) {
-  final client = ReadOnlyClient(http.Client());
+/// Underlying network client. Never used directly for requests: wrap it in
+/// a [ReadOnlyClient] (see [httpClientProvider] and integration runs).
+final rawHttpClientProvider = Provider<http.Client>((ref) {
+  final client = http.Client();
   ref.onDispose(client.close);
   return client;
 });
+
+/// The HTTP client the app uses. It refuses anything but GET/HEAD.
+final httpClientProvider = Provider<http.Client>(
+  (ref) => ReadOnlyClient(ref.watch(rawHttpClientProvider)),
+);
 
 final configProvider = AsyncNotifierProvider<ConfigController, AppConfig>(
   ConfigController.new,
@@ -96,7 +105,14 @@ class ConfigController extends AsyncNotifier<AppConfig> {
     ),
   );
 
-  Future<void> removeInstance(String id) => _update(
+  /// Removes a service and its stored credentials. The service itself is
+  /// never touched.
+  Future<void> removeInstance(String id) async {
+    await ref.read(secretStoreProvider).deleteAll(id);
+    await _removeInstanceConfig(id);
+  }
+
+  Future<void> _removeInstanceConfig(String id) => _update(
     (c) => c.copyWith(instances: c.instances.where((i) => i.id != id).toList()),
   );
 
@@ -327,6 +343,103 @@ class HostMetrics extends Notifier<Map<String, HostState>> {
         await ref.read(metricsCacheProvider).save(host.id, snapshot, now);
       case final AgentError error:
         _set(host.id, current.copyWith(error: error, loading: false));
+    }
+  }
+}
+
+/// Latest integration report per instance id.
+final integrationReportsProvider =
+    NotifierProvider<IntegrationReports, Map<String, IntegrationRun>>(
+      IntegrationReports.new,
+    );
+
+final integrationLoadingProvider =
+    NotifierProvider<IntegrationLoading, Set<String>>(IntegrationLoading.new);
+
+class IntegrationLoading extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => const {};
+
+  void set(String id, {required bool active}) =>
+      state = active ? {...state, id} : ({...state}..remove(id));
+}
+
+class IntegrationReports extends Notifier<Map<String, IntegrationRun>> {
+  @override
+  Map<String, IntegrationRun> build() => const {};
+
+  Future<Map<String, String>> _secrets(
+    ServiceInstance instance,
+    IntegrationAdapter adapter,
+  ) async {
+    final store = ref.read(secretStoreProvider);
+    return {
+      for (final f in adapter.credentials)
+        f.name: ?await store.read(instance.id, f.name),
+    };
+  }
+
+  /// Saves credentials for an instance. Empty values remove nothing; use
+  /// [clearCredentials] to forget them.
+  Future<void> saveCredentials(
+    String instanceId,
+    Map<String, String> values,
+  ) async {
+    final store = ref.read(secretStoreProvider);
+    for (final e in values.entries) {
+      if (e.value.isNotEmpty) await store.write(instanceId, e.key, e.value);
+    }
+  }
+
+  Future<void> clearCredentials(String instanceId) async {
+    await ref.read(secretStoreProvider).deleteAll(instanceId);
+    state = {...state}..remove(instanceId);
+  }
+
+  /// Names of credentials currently stored (values are never returned).
+  Future<Set<String>> storedCredentialNames(ServiceInstance instance) async {
+    final adapter = adapterFor(instance.integrationSlug);
+    if (adapter == null) return const {};
+    return (await _secrets(instance, adapter)).keys.toSet();
+  }
+
+  Future<IntegrationRun?> fetch(ServiceInstance instance) async {
+    final adapter = adapterFor(instance.integrationSlug);
+    if (adapter == null) return null;
+    final loading = ref.read(integrationLoadingProvider.notifier);
+    if (ref.read(integrationLoadingProvider).contains(instance.id)) return null;
+    loading.set(instance.id, active: true);
+    try {
+      final config = await ref.read(configProvider.future);
+      final run = await runIntegration(
+        adapter: adapter,
+        instance: instance,
+        settings: config.url,
+        secrets: await _secrets(instance, adapter),
+        checks: ref.read(healthChecksProvider),
+        rawClient: ref.read(rawHttpClientProvider),
+        clock: ref.read(clockProvider),
+        integration: ref
+            .read(registryProvider)
+            .lookup(instance.integrationSlug),
+        resolver: ref.read(resolverProvider),
+      );
+      state = {...state, instance.id: run};
+      return run;
+    } finally {
+      loading.set(instance.id, active: false);
+    }
+  }
+
+  /// Fetches every instance whose adapter has the credentials it requires.
+  Future<void> fetchAll() async {
+    final config = await ref.read(configProvider.future);
+    for (final i in config.instances) {
+      final adapter = adapterFor(i.integrationSlug);
+      if (adapter == null) continue;
+      final have = (await _secrets(i, adapter)).keys.toSet();
+      if (!adapter.requiredCredentials.every(have.contains)) continue;
+      await fetch(i);
     }
   }
 }

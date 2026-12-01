@@ -18,7 +18,34 @@ Future<void> main() async {
     return;
   }
 
+  // Containers are collected on their own, slower schedule.
+  Metric<List<ContainerInfo>> containers = const NotAvailable(
+    'First container collection not finished',
+  );
+  Timer? containerTimer;
+  final dockerApi = config.dockerApi;
+  if (dockerApi != null) {
+    final containerCollector = ContainerCollector(httpDockerGet(dockerApi));
+    var busy = false;
+    Future<void> collectContainers() async {
+      if (busy) return;
+      busy = true;
+      try {
+        containers = await containerCollector.collect();
+      } finally {
+        busy = false;
+      }
+    }
+
+    unawaited(collectContainers());
+    containerTimer = Timer.periodic(
+      config.containerInterval,
+      (_) => unawaited(collectContainers()),
+    );
+  }
+
   final collector = Collector(
+    containers: dockerApi == null ? null : () => containers,
     paths: config.paths,
     interval: config.interval,
     includeMounts: config.includeMounts,
@@ -52,6 +79,7 @@ Future<void> main() async {
 
   ProcessSignal.sigterm.watch().listen((_) async {
     timer.cancel();
+    containerTimer?.cancel();
     await server.close();
     exit(0);
   });

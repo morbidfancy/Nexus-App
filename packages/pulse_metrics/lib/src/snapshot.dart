@@ -1,3 +1,4 @@
+import 'containers.dart';
 import 'metric.dart';
 
 /// Version of the snapshot format. Bump on incompatible changes; consumers
@@ -241,6 +242,9 @@ class HostSnapshot {
     required this.network,
     required this.gpu,
     required this.diskHealth,
+    this.containers = const Unsupported(
+      'Container monitoring is not enabled on this agent',
+    ),
   });
 
   final String agentVersion;
@@ -253,6 +257,9 @@ class HostSnapshot {
   final MemoryMetrics memory;
   final Metric<List<MountUsage>> storage;
   final Metric<List<InterfaceMetrics>> network;
+
+  /// Containers on the host, when the agent has container monitoring enabled.
+  final Metric<List<ContainerInfo>> containers;
 
   /// Not collected by agent v1; always [Unsupported] for now.
   final Metric<String> gpu;
@@ -289,6 +296,7 @@ class HostSnapshot {
     'network': network.toJson((v) => [for (final i in v) i.toJson()]),
     'gpu': gpu.toJson((v) => v),
     'diskHealth': diskHealth.toJson((v) => v),
+    'containers': containers.toJson((v) => [for (final c in v) c.toJson()]),
   };
 
   /// Decodes an agent response. Throws [FormatException] when the document is
@@ -322,6 +330,13 @@ class HostSnapshot {
       ),
       gpu: Metric.fromJson(json['gpu'], asString),
       diskHealth: Metric.fromJson(json['diskHealth'], asString),
+      // Older agents do not send this field at all.
+      containers: json.containsKey('containers')
+          ? Metric.fromJson(
+              json['containers'],
+              (raw) => _listOf(raw, ContainerInfo.fromJson),
+            )
+          : const Unsupported('This agent version does not report containers'),
     );
   }
 }

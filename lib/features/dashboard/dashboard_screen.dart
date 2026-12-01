@@ -10,6 +10,7 @@ import '../../domain/dashboard.dart';
 import '../../domain/freshness.dart';
 import '../../domain/service_instance.dart';
 import '../../domain/url_resolver.dart';
+import '../../integrations/adapter.dart';
 import '../../state/providers.dart';
 import '../host/host_widgets.dart';
 import '../../ui/widgets.dart';
@@ -76,6 +77,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     if (ref.read(checkingProvider).isEmpty) {
       await ref.read(healthChecksProvider.notifier).checkAll();
     }
+    // After the unauthenticated checks, so generated URLs are confirmed first.
+    await ref.read(integrationReportsProvider.notifier).fetchAll();
     await hosts;
   }
 
@@ -215,7 +218,8 @@ class _WidgetCard extends ConsumerWidget {
             const SizedBox(height: 8),
             if (!kind.source.available)
               _UnavailableBody(kind.source)
-            else if (kind.source == DataSource.hostMonitoring)
+            else if (kind.source == DataSource.hostMonitoring ||
+                kind.source == DataSource.containerMonitoring)
               HostWidgetBody(kind, config)
             else
               switch (kind) {
@@ -447,13 +451,21 @@ class _InstanceTile extends ConsumerWidget {
           ],
         ],
       ),
-      subtitle: switch (resolution) {
-        ResolvedUrl(:final uri) => Text(
-          uri.toString(),
-          overflow: TextOverflow.ellipsis,
-        ),
-        NotResolvable(:final reason) => Text(reason),
-      },
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          switch (resolution) {
+            ResolvedUrl(:final uri) => Text(
+              uri.toString(),
+              overflow: TextOverflow.ellipsis,
+            ),
+            NotResolvable(:final reason) => Text(reason),
+          },
+          if (ref.watch(integrationReportsProvider)[instance.id]?.report
+              case final report?)
+            _ReportSummary(report),
+        ],
+      ),
       trailing: switch (resolution) {
         final ResolvedUrl url => UrlStateChip(
           urlState(url, checks[url.uri]?.result),
@@ -461,6 +473,33 @@ class _InstanceTile extends ConsumerWidget {
         NotResolvable() => null,
       },
       onTap: () => unawaited(context.push('/instance/${instance.id}')),
+    );
+  }
+}
+
+/// One line summarizing an integration report on the dashboard.
+class _ReportSummary extends StatelessWidget {
+  const _ReportSummary(this.report);
+  final IntegrationReport report;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final (text, color) = switch (report) {
+      ReportOk(:final errors) when errors > 0 => (
+        '$errors error${errors == 1 ? '' : 's'}',
+        scheme.error,
+      ),
+      ReportOk(:final warnings) when warnings > 0 => (
+        '$warnings warning${warnings == 1 ? '' : 's'}',
+        Colors.amber.shade700,
+      ),
+      ReportOk() => ('Integration OK', Colors.green.shade600),
+      ReportError(:final kind) => (kind.label, scheme.error),
+    };
+    return Text(
+      text,
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color),
     );
   }
 }

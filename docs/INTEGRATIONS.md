@@ -16,8 +16,26 @@ to each one.
 
 - **Candidate check:** the endpoint we expect to use for a status check.
 - **Auth:** the authentication we expect for that check.
-- **Support level (planned):** `api` = status/version check · `reachability` =
+- **Support level:** `api` = status/version check · `reachability` =
   only checks that the address answers · `link` = launch button only.
+- **Adapter (M5):** read-only API report shown on the service screen. Every
+  adapter follows the service's public documentation and is **not yet verified
+  against the Nexus deployment**.
+
+| Adapter | Reports | Credentials |
+|---|---|---|
+| Sonarr, Radarr (`/api/v3`), Lidarr (`/api/v1`) | Version, health issues, queue size | API key (`X-Api-Key`) |
+| Prowlarr (`/api/v1`) | Version, health issues, configured and disabled indexers | API key |
+| Seerr | Version, update or restart needed; request counts with a key | Optional API key |
+| Jellyfin | Server name, version, setup state | None |
+| Authentik | Live and ready | None |
+| Infisical | Status | None |
+| Autobrr | Live and ready | None |
+| Traefik | Version; HTTP routers, services and middlewares with warnings and errors | Optional basic auth; the API must be reachable on a private endpoint |
+| Beszel | Monitored systems, how many are up, which are down | Beszel user email and password (sign-in is the only allowlisted POST) |
+
+Dockhand, Arcane, Komodo, QUI, Navidrome and the remaining services stay
+reachability-only until their APIs are verified.
 
 Default URLs are produced by the URL resolver as
 `https://{service-slug}.{base-domain}` (for example `https://qui.example.com`).

@@ -161,13 +161,7 @@ List<CommandResult> searchCommands(String rawQuery, CommandContext ctx) {
   if (_unhealthyWords.hasMatch(query)) results.addAll(_unhealthy(ctx));
   if (_hostWords.hasMatch(query)) results.addAll(_hostResults(query, ctx));
   if (_containerWords.hasMatch(query)) {
-    results.add(
-      const InfoResult(
-        'Container status is not available yet',
-        'Running, stopped and unhealthy containers arrive with container '
-            'monitoring (M5).',
-      ),
-    );
+    results.addAll(_containerResults(query, ctx));
   }
   if (_networkWords.hasMatch(query)) results.add(_network(ctx));
   if (_alertWords.hasMatch(query)) {
@@ -302,6 +296,78 @@ String _storageLine(HostSnapshot s) => switch (s.storage) {
         .join('; '),
   _ => 'Storage unavailable',
 };
+
+List<CommandResult> _containerResults(String query, CommandContext ctx) {
+  if (ctx.hosts.isEmpty) {
+    return const [
+      InfoResult(
+        'No monitoring agent configured',
+        'Container status comes from the Nexus Pulse agent with container '
+            'monitoring enabled. Add the agent in Settings → Monitoring.',
+      ),
+    ];
+  }
+  final wantStopped = RegExp(r'\b(stopped|exited|dead)\b').hasMatch(query);
+  final wantUnhealthy = _unhealthyWords.hasMatch(query);
+  final out = <CommandResult>[];
+  for (final h in ctx.hosts) {
+    final containers = h.snapshot?.containers;
+    switch (containers) {
+      case null:
+        out.add(
+          InfoResult('${h.name}: no reading yet', 'Nothing is estimated.'),
+        );
+      case Unsupported(:final reason) || NotAvailable(:final reason):
+        out.add(InfoResult('${h.name}: container status unavailable', reason));
+      case Measured(:final value):
+        final counts = ContainerCounts.of(value);
+        final age = h.freshness == DataFreshness.live
+            ? ''
+            : ' (${h.freshness.label.toLowerCase()})';
+        final matches = value
+            .where(
+              (c) => wantStopped
+                  ? c.isStopped
+                  : wantUnhealthy
+                  ? c.isUnhealthy || c.isRestarting
+                  : false,
+            )
+            .toList();
+        if (wantStopped || wantUnhealthy) {
+          final what = wantStopped ? 'stopped' : 'unhealthy';
+          out.add(
+            InfoResult(
+              '${h.name}$age: ${matches.length} $what container${matches.length == 1 ? '' : 's'}',
+              matches.isEmpty
+                  ? 'None right now.'
+                  : matches.map((c) => '${c.name} (${c.status})').join(', '),
+            ),
+          );
+        } else {
+          out.add(
+            InfoResult(
+              '${h.name}$age: ${counts.running} of ${counts.total} containers running',
+              '${counts.stopped} stopped · ${counts.unhealthy} unhealthy · '
+                  '${counts.restarting} restarting',
+            ),
+          );
+        }
+        out.add(
+          NavigateResult(
+            '${h.name} containers',
+            'Read-only container list',
+            '/host/${h.id}/containers'
+                '${wantStopped
+                    ? '?filter=stopped'
+                    : wantUnhealthy
+                    ? '?filter=unhealthy'
+                    : ''}',
+          ),
+        );
+    }
+  }
+  return out;
+}
 
 List<CommandResult> _unhealthy(CommandContext ctx) {
   final checked = ctx.instances.where((i) => ctx.lastResult(i) != null);

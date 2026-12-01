@@ -12,10 +12,7 @@ void main() {
 
   test('widgets without a data source are marked unavailable', () {
     for (final k in WidgetKind.values) {
-      final noData = {
-        DataSource.containerMonitoring,
-        DataSource.alerts,
-      }.contains(k.source);
+      final noData = {DataSource.alerts}.contains(k.source);
       expect(k.source.available, !noData, reason: k.name);
       if (noData) expect(k.source.arrivesIn, isNotNull);
     }

@@ -13,6 +13,7 @@ import '../../domain/slug.dart';
 import '../../domain/url_resolver.dart';
 import '../../state/providers.dart';
 import '../../ui/widgets.dart';
+import 'integration_section.dart';
 
 class InstanceScreen extends ConsumerWidget {
   const InstanceScreen({required this.id, super.key});
@@ -81,6 +82,11 @@ class InstanceScreen extends ConsumerWidget {
           Text('Addresses', style: Theme.of(context).textTheme.titleMedium),
           for (final c in _connectivities(instance))
             _AddressRow(instance: instance, connectivity: c),
+          const Divider(height: 32),
+          IntegrationSection(
+            instance,
+            key: ValueKey('integration-${instance.id}'),
+          ),
           const Divider(height: 32),
           _ConfigForm(instance),
         ],

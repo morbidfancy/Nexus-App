@@ -17,6 +17,7 @@ an authenticated HTTP API. Written in Dart and compiled to a single binary
 | RAM total, used, available; swap | `/proc/meminfo` | Used = total − available |
 | Storage per mount | `/proc/1/mounts` and `df -P -k` | Data filesystems only, one entry per device; `df` has a 5 s timeout so a stale network mount cannot hang the agent |
 | Network throughput and interface status | `/proc/1/net/dev`, `/sys/class/net/*` | Rates need two samples; `veth*`, `br-*`, `docker*`, `cni*` and `flannel*` are excluded by default |
+| Containers (optional) | Docker API through a restricted proxy: `GET /containers/json`, one-shot `GET /containers/{id}/stats` | Name, image, state, status text, health (from the status), Compose project, CPU and memory. Restart count is **unsupported**: it needs container inspect, which the proxy must deny |
 | CPU temperature, GPU, SMART | — | Reported as **unsupported** in this version, never estimated |
 
 Every value is either measured, **unsupported** or **unavailable** with a
@@ -50,6 +51,8 @@ reason.
 | `NEXUS_AGENT_HOST_ROOT` | `/` | Host root filesystem when containerized (for example `/hostfs`) |
 | `NEXUS_AGENT_MOUNTS` | automatic | Comma-separated mount points to report instead of automatic detection |
 | `NEXUS_AGENT_EXCLUDE_INTERFACES` | see above | Regular expression of interface names to skip |
+| `NEXUS_AGENT_DOCKER_API` | off | `http(s)://` URL of a restricted Docker API proxy. Enables container monitoring. A `unix://` socket is refused |
+| `NEXUS_AGENT_CONTAINER_INTERVAL_SECONDS` | `30` | 10 to 600 |
 
 The token is never logged. The log contains one line per request with method,
 path and status only.
@@ -68,8 +71,11 @@ openssl rand -base64 48
   only on the host's Tailscale address.
 - **Authenticated.** Constant-time token comparison and a lockout after
   repeated failures.
-- **No Docker socket.** Container monitoring is a separate, later component
-  (M5), so monitoring and container-management permissions stay separate.
+- **No Docker socket.** Container monitoring is optional and goes through an
+  HTTP proxy that should allow only GET on `_ping`, `version`,
+  `containers/json` and `containers/<id>/stats`, never inspect, logs, exec or
+  writes. The agent itself only ever sends those GET requests. Monitoring and
+  container-management permissions stay separate.
 - **Least privilege in a container.** Runs as `nobody`, read-only root
   filesystem, all capabilities dropped, host `/proc`, `/sys` and `/` mounted
   read-only. See `compose.example.yaml`.

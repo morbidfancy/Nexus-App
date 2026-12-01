@@ -18,6 +18,8 @@ class AgentConfig {
     required this.paths,
     required this.includeMounts,
     required this.excludeInterfaces,
+    this.dockerApi,
+    this.containerInterval = const Duration(seconds: 30),
   });
 
   final String bindAddress;
@@ -27,6 +29,11 @@ class AgentConfig {
   final CollectorPaths paths;
   final Set<String> includeMounts;
   final RegExp? excludeInterfaces;
+
+  /// HTTP endpoint of a restricted Docker API proxy. Null disables container
+  /// monitoring. A Unix socket is never accepted.
+  final Uri? dockerApi;
+  final Duration containerInterval;
 
   static const minTokenLength = 32;
 
@@ -77,6 +84,29 @@ class AgentConfig {
       throw ConfigError('NEXUS_AGENT_INTERVAL_SECONDS must be 2-300');
     }
     final exclude = get('EXCLUDE_INTERFACES');
+    final dockerRaw = get('DOCKER_API');
+    Uri? dockerApi;
+    if (dockerRaw != null) {
+      dockerApi = Uri.tryParse(dockerRaw);
+      if (dockerApi == null ||
+          (dockerApi.scheme != 'http' && dockerApi.scheme != 'https') ||
+          dockerApi.host.isEmpty) {
+        throw ConfigError(
+          'NEXUS_AGENT_DOCKER_API must be an http(s) URL of a restricted '
+          'Docker API proxy. Unix sockets are not accepted.',
+        );
+      }
+    }
+    final containerSeconds = int.tryParse(
+      get('CONTAINER_INTERVAL_SECONDS') ?? '30',
+    );
+    if (containerSeconds == null ||
+        containerSeconds < 10 ||
+        containerSeconds > 600) {
+      throw ConfigError(
+        'NEXUS_AGENT_CONTAINER_INTERVAL_SECONDS must be 10-600',
+      );
+    }
     return AgentConfig(
       bindAddress: bind,
       port: port,
@@ -92,6 +122,8 @@ class AgentConfig {
           if (m.trim().isNotEmpty) m.trim(),
       },
       excludeInterfaces: exclude == null ? null : RegExp(exclude),
+      dockerApi: dockerApi,
+      containerInterval: Duration(seconds: containerSeconds),
     );
   }
 
@@ -100,5 +132,6 @@ class AgentConfig {
       'AgentConfig(bind: $bindAddress:$port, interval: ${interval.inSeconds}s, '
       'proc: ${paths.procRoot}, sys: ${paths.sysRoot}, host: ${paths.hostRoot}, '
       'mounts: ${includeMounts.isEmpty ? 'auto' : includeMounts.join(',')}, '
+      'containers: ${dockerApi == null ? 'off' : 'every ${containerInterval.inSeconds}s'}, '
       'token: <redacted>)';
 }

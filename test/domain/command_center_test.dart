@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pulse_metrics/pulse_metrics.dart';
 import 'package:nexus_pulse/core/health/health_result.dart';
 import 'package:nexus_pulse/domain/builtin_integrations.dart';
 import 'package:nexus_pulse/domain/command_center.dart';
@@ -116,10 +117,58 @@ void main() {
     expect(searchCommands('cpu', c).first.title, 'Nexus: no reading yet');
   });
 
-  test('"Show stopped containers" says container status is not available', () {
+  test('"Show stopped containers" without an agent says so', () {
     final r = searchCommands('Show stopped containers', ctx());
-    expect(r.first, isA<InfoResult>());
-    expect(r.first.title, contains('Container status'));
+    expect(r.first.title, 'No monitoring agent configured');
+  });
+
+  test('"Show stopped containers" lists them from the agent', () {
+    ContainerInfo c(String name, String state, String status) => ContainerInfo(
+      name: name,
+      image: 'i',
+      state: state,
+      status: status,
+      health: const Unsupported('none'),
+      composeProject: null,
+      cpuPercent: const Unsupported('x'),
+      memoryBytes: const Unsupported('x'),
+      memoryLimitBytes: const Unsupported('x'),
+      restartCount: const Unsupported('x'),
+    );
+    final snap = HostSnapshot.fromJson({
+      ...sampleSnapshot().toJson(),
+      'containers': {
+        'state': 'ok',
+        'value': [
+          c('jellyfin', 'running', 'Up 2 hours').toJson(),
+          c('backup-job', 'exited', 'Exited (0) 3 hours ago').toJson(),
+        ],
+      },
+    });
+    final r = searchCommands(
+      'Show stopped containers',
+      CommandContext(
+        instances: const [],
+        integrations: registry.all,
+        settings: const UrlSettings(),
+        checks: const {},
+        now: now,
+        hosts: [
+          HostView(
+            id: 'nexus',
+            name: 'Nexus',
+            snapshot: snap,
+            freshness: DataFreshness.live,
+          ),
+        ],
+      ),
+    );
+    expect(r.first.title, 'Nexus: 1 stopped container');
+    expect(r.first.subtitle, 'backup-job (Exited (0) 3 hours ago)');
+    expect(
+      r.whereType<NavigateResult>().first.route,
+      '/host/nexus/containers?filter=stopped',
+    );
   });
 
   test('"Show unhealthy services" lists only unavailable ones', () {

@@ -1,6 +1,6 @@
 # Nexus Pulse — Architecture
 
-Describes what is **implemented** (milestones M0–M4). Planned work is in
+Describes what is **implemented** (milestones M0–M5). Planned work is in
 [ROADMAP.md](ROADMAP.md).
 
 ## Layers
@@ -174,8 +174,7 @@ Import **merges** and never overwrites:
   ones are appended hidden.
 - Compact widgets are laid out two per row; wide widgets take a full row.
 - Each widget kind declares its `DataSource`. Sources that do not exist yet
-  (container monitoring M5, alerts M7) render **"Unavailable · arrives in …"**
-  and never show a number.
+  (alerts, M7) render **"Unavailable · arrives in …"** and never show a number.
 - **Freshness** (`lib/domain/freshness.dart`): check results carry a timestamp.
   The infrastructure-health widget shows *Not checked yet*, *Live*, *Stale*
   (older than twice the refresh interval, or 10 minutes when manual) or
@@ -238,3 +237,41 @@ phone (Nexus Pulse) --Tailscale, GET + Bearer token--> agent on Nexus
 - **Command Center:** "storage", "CPU", "memory" and similar queries return
   measured values from the latest reading, or say that no agent or reading
   exists.
+
+## Container monitoring (M5)
+
+- The agent optionally collects containers through a restricted Docker API
+  proxy (`NEXUS_AGENT_DOCKER_API`), using only `GET /containers/json` and
+  one-shot `GET /containers/{id}/stats`. CPU is computed from consecutive
+  samples, as `docker stats` does; memory excludes page cache. Health comes
+  from Docker's status text. Restart count is unsupported because it needs
+  inspect.
+- The snapshot carries `containers` as a `Metric<List<ContainerInfo>>`. Older
+  agents without the field read as unsupported.
+- The container-health widget shows running, total, unhealthy or restarting,
+  and stopped. It opens `/host/:id/containers`, a read-only list with filters
+  (all, unhealthy, stopped, running), problems first. There are no start, stop
+  or restart actions.
+- The Command Center answers "stopped containers", "unhealthy containers" and
+  "containers" from the latest reading and links to the filtered list.
+
+## Integrations (M5)
+
+`lib/integrations/`:
+
+- `adapter.dart`: `IntegrationAdapter` declares credentials, required
+  credentials and any allowlisted login calls, and returns a `ReportOk` (status
+  items with severity, optional version). `runAdapter` maps every failure to a
+  typed `ReportError` (credentials needed or rejected, behind SSO, unreachable,
+  unexpected response, not sent).
+- `adapters.dart`: the adapters, looked up by integration slug. Services
+  without an adapter stay reachability-only.
+- `runner.dart`: chooses the address and enforces the credential rules in
+  [DECISIONS.md D11](DECISIONS.md#d11--integration-credentials-and-endpoints).
+  Each run uses a `ReadOnlyClient` with only that adapter's allowlist.
+- The service screen has an Integration section: credential fields (stored
+  values are never shown), Fetch status, and the report with the address used.
+- The dashboard shows a one-line summary per service (OK, warnings, errors,
+  or the error kind). "Check all" runs the unauthenticated checks first, then
+  every adapter whose required credentials are stored.
+- Removing a service deletes its stored credentials.

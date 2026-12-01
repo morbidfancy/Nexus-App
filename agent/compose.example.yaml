@@ -19,12 +19,15 @@ services:
       NEXUS_AGENT_PROC_ROOT: /host/proc
       NEXUS_AGENT_SYS_ROOT: /host/sys
       NEXUS_AGENT_HOST_ROOT: /hostfs
+      # Optional container monitoring through a restricted proxy (see the
+      # infrastructure repository's metrics-haproxy.cfg). Never a socket.
+      NEXUS_AGENT_DOCKER_API: http://127.0.0.1:2377
     secrets: [nexus_pulse_agent_token]
     volumes:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
       - /:/hostfs:ro,rslave
-    # No Docker socket. Container monitoring is a separate, later component.
+    # No Docker socket in the agent.
 
 secrets:
   nexus_pulse_agent_token:

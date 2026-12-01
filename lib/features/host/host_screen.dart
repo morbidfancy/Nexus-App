@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/host_status.dart';
@@ -68,9 +69,17 @@ class HostScreen extends ConsumerWidget {
                 subtitle: Text(error.message),
               ),
             ),
-          if (state?.snapshot case final snapshot?)
-            HostDetails(snapshot)
-          else
+          if (state?.snapshot case final snapshot?) ...[
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.inventory_2_outlined),
+              title: const Text('Containers'),
+              subtitle: ContainerSummaryView(snapshot),
+              onTap: () =>
+                  unawaited(context.push('/host/${host.id}/containers')),
+            ),
+            HostDetails(snapshot),
+          ] else
             const Padding(
               padding: EdgeInsets.only(top: 24),
               child: Text('No reading yet. Use Refresh.'),

@@ -1,5 +1,6 @@
 /// Metrics format shared by the Nexus Pulse app and its monitoring agent.
 library;
 
+export 'src/containers.dart';
 export 'src/metric.dart';
 export 'src/snapshot.dart';

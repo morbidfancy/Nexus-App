@@ -4,10 +4,11 @@ The centralized Android control center for **Nexus**, a self-hosted homelab
 ecosystem: monitoring, service catalog and launching, connectivity, container
 status and diagnostics. Built with **Flutter** for Android.
 
-> **Status: milestones M0–M4 complete** (Flutter project, read-only network
+> **Status: milestones M0–M5 complete** (Flutter project, read-only network
 > core, service model, central URL resolver, profile import, catalog features,
-> configurable dashboard, Command Center, host monitoring agent). No container
-> monitoring yet. The agent is not deployed on Nexus. Most of
+> configurable dashboard, Command Center, host monitoring agent, container
+> monitoring, read-only integrations). The agent is not deployed on Nexus, and
+> no integration has been verified against the live deployment. Most of
 > [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) is still **planned, not built**:
 > see [Implemented vs planned](#implemented-vs-planned) and
 > [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -44,13 +45,15 @@ GET and HEAD, and it never changes infrastructure.
 | Open in external browser; manual unauthenticated checks | ✅ M1 |
 | Catalog search and filters (category, support level, added); favorites; recently opened; custom categories | ✅ M2 |
 | Config export/import without secrets; duplicate detection on add, edit and import; Check all | ✅ M2 |
-| Live service discovery (from Traefik, Docker or managers) | 🗓 M5, with integrations |
+| Live service discovery (from Traefik, Docker or managers) | 🗓 Later; needs verified APIs |
 | Configurable dashboard: show/hide, reorder, compact/wide, multiple layouts, refresh interval | ✅ M3 |
 | Loading, live, stale, disconnected and unavailable states; monitoring widgets marked unavailable until their data exists | ✅ M3 |
 | Command Center: search and navigation (no operational commands) | ✅ M3 |
 | Read-only Linux monitoring agent (`agent/`) with token auth and private bind | ✅ M4 (not deployed) |
 | Host CPU, RAM, swap, storage, network, uptime, load, OS; host details screen; offline cache | ✅ M4 |
-| Dockhand, Authentik, Infisical, Traefik, Beszel, ARR, QUI, containers | 🗓 M5 |
+| Container monitoring through a restricted Docker API proxy: counts, health, CPU, memory; read-only list | ✅ M5 (not deployed) |
+| Read-only integration adapters: arr apps, Seerr, Jellyfin, Authentik, Infisical, Autobrr, Traefik, Beszel | ✅ M5 (unverified against Nexus) |
+| Dockhand, QUI and other API integrations | 🗓 After their APIs are verified |
 | Connectivity fallback, latency, multi-host pairing, profiles | 🗓 M6 |
 | Alerts, diagnostics, timeline, backups, history charts | 🗓 M7 |
 | Home-screen widgets and advanced features | 🗓 M8 |

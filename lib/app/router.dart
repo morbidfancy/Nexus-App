@@ -5,6 +5,7 @@ import '../features/catalog/catalog_screen.dart';
 import '../features/command/command_center_screen.dart';
 import '../features/dashboard/dashboard_edit_screen.dart';
 import '../features/dashboard/dashboard_screen.dart';
+import '../features/host/containers_screen.dart';
 import '../features/host/host_screen.dart';
 import '../features/instance/instance_screen.dart';
 import '../features/settings/settings_screen.dart';
@@ -52,6 +53,13 @@ GoRouter createRouter() => GoRouter(
     GoRoute(
       path: '/host/:id',
       builder: (_, state) => HostScreen(id: state.pathParameters['id']!),
+    ),
+    GoRoute(
+      path: '/host/:id/containers',
+      builder: (_, state) => ContainersScreen(
+        hostId: state.pathParameters['id']!,
+        initialFilter: state.uri.queryParameters['filter'],
+      ),
     ),
     GoRoute(
       path: '/instance/:id',

@@ -91,7 +91,11 @@ repository's `staging` branch and is the owner's decision. See [ROADMAP.md §4](
 
 ## D6 — Container data access
 
-**Status: proposed.** No raw or generically proxied Docker socket. Docker's
+**Status: accepted and implemented (M5).** The agent reads containers through a
+dedicated HAProxy metrics proxy that allows only GET on `_ping`, `version`,
+`containers/json` and `containers/<hex id>/stats`, published on host loopback
+(proposed in the infrastructure repository). Restart counts are reported as
+unsupported because they need inspect. Original reasoning: No raw or generically proxied Docker socket. Docker's
 per-container inspect view includes environment variables, which often hold
 secrets. Container data comes from the agent (allowlisted fields only), or from a
 read-only Dockhand, Arcane or Komodo API once verified.
@@ -123,3 +127,19 @@ secure storage. The agent binds to localhost by default and refuses all
 interfaces without an explicit opt-in. The app never follows redirects from the
 agent, so the token is only sent to the configured address. Monitoring and
 container-management credentials are separate.
+
+## D11 — Integration credentials and endpoints
+
+**Status: accepted (M5).**
+
+- Integration credentials live in secure storage per service and are never
+  shown back or exported.
+- An integration uses the service's private endpoints or direct address when
+  any are configured, with Tailscale tried first, and never falls back to the
+  Traefik route. Otherwise it uses the Traefik route.
+- A route that is only *generated* must pass an unauthenticated check before
+  credentials are sent to it.
+- Redirects are never followed, so credentials stay on the configured address.
+  A redirect to Authentik is reported as "behind single sign-on".
+- The only non-GET request is Beszel's sign-in, allowlisted for that adapter
+  alone.

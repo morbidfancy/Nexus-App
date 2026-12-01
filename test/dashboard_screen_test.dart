@@ -65,9 +65,8 @@ void main() {
     }
     expect(
       find.textContaining('No monitoring agent configured'),
-      findsNWidgets(5),
+      findsNWidgets(6),
     );
-    expect(find.textContaining('Unavailable · arrives in M5'), findsOneWidget);
     expect(find.textContaining('%'), findsNothing);
     expect(find.text('Not checked yet'), findsOneWidget);
     expect(find.text('Jellyfin'), findsWidgets);

@@ -82,10 +82,17 @@ class HostWidgetBody extends ConsumerWidget {
       WidgetKind.memory => _Memory(snapshot),
       WidgetKind.storage => _Storage(snapshot, limit: 3),
       WidgetKind.network => _Network(snapshot),
+      WidgetKind.containerHealth => ContainerSummaryView(snapshot),
       _ => const SizedBox.shrink(),
     };
     return InkWell(
-      onTap: () => unawaited(context.push('/host/${host.id}')),
+      onTap: () => unawaited(
+        context.push(
+          kind == WidgetKind.containerHealth
+              ? '/host/${host.id}/containers'
+              : '/host/${host.id}',
+        ),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -399,5 +406,45 @@ class HostDetails extends StatelessWidget {
         ]),
       ],
     );
+  }
+}
+
+/// Container counts for a host, or why they are missing.
+class ContainerSummaryView extends StatelessWidget {
+  const ContainerSummaryView(this.s, {super.key});
+  final HostSnapshot s;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).textTheme.bodySmall;
+    return switch (s.containers) {
+      Measured(:final value) => () {
+        final c = ContainerCounts.of(value);
+        final problems = c.unhealthy + c.restarting;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${c.running} / ${c.total} running',
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            Text(
+              problems == 0
+                  ? 'No unhealthy containers'
+                  : '$problems unhealthy or restarting',
+              style: problems == 0
+                  ? null
+                  : TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+            Text('${c.stopped} stopped', style: muted),
+          ],
+        );
+      }(),
+      Unsupported(:final reason) => Text('Unsupported · $reason', style: muted),
+      NotAvailable(:final reason) => Text(
+        'Unavailable · $reason',
+        style: muted,
+      ),
+    };
   }
 }

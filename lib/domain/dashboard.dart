@@ -31,7 +31,7 @@ enum DataSource {
   config(available: true),
   serviceChecks(available: true),
   hostMonitoring(available: true),
-  containerMonitoring(available: false, arrivesIn: 'M5 (container monitoring)'),
+  containerMonitoring(available: true),
   alerts(available: false, arrivesIn: 'M7 (alerts)');
 
   const DataSource({required this.available, this.arrivesIn});

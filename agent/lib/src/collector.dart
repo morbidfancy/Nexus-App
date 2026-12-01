@@ -75,6 +75,7 @@ class Collector {
     FileReader? readFile,
     DfRunner? df,
     DateTime Function()? clock,
+    this.containers,
   }) : excludeInterfaces =
            excludeInterfaces ?? RegExp(r'^(veth|br-|docker\d|cni|flannel)'),
        _read = readFile ?? readFileOrNull,
@@ -84,6 +85,10 @@ class Collector {
   final CollectorPaths paths;
   final Duration interval;
   final Set<String> includeMounts;
+
+  /// Latest container list, collected on its own schedule; null when
+  /// container monitoring is disabled.
+  final Metric<List<ContainerInfo>> Function()? containers;
   final RegExp excludeInterfaces;
   final FileReader _read;
   final DfRunner _df;
@@ -145,6 +150,11 @@ class Collector {
       network: await _network(netDev, now),
       gpu: const Unsupported(_notCollected),
       diskHealth: const Unsupported(_notCollected),
+      containers:
+          containers?.call() ??
+          const Unsupported(
+            'Container monitoring is not enabled on this agent',
+          ),
     );
   }
 
