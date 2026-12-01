@@ -14,6 +14,7 @@ import '../../domain/url_resolver.dart';
 import '../../integrations/adapter.dart';
 import '../../state/diagnostics.dart';
 import '../../state/timeline.dart';
+import '../../state/auto_profile.dart';
 import '../../state/providers.dart';
 import '../host/host_widgets.dart';
 import '../../ui/widgets.dart';
@@ -57,6 +58,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   // when service checks are manual.
   Future<void> _refreshHosts() async {
     await ref.read(timelineProvider.notifier).load();
+    await ref.read(autoProfileProvider.notifier).evaluate();
     final metrics = ref.read(hostMetricsProvider.notifier);
     await metrics.loadCache();
     await metrics.refreshAll();
@@ -78,6 +80,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }
 
   Future<void> _checkAll() async {
+    // Pick the profile first, so the checks use the right addresses.
+    await ref.read(autoProfileProvider.notifier).evaluate();
     final hosts = ref.read(hostMetricsProvider.notifier).refreshAll();
     if (ref.read(checkingProvider).isEmpty) {
       await ref.read(healthChecksProvider.notifier).checkAll();

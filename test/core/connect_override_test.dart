@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexus_pulse/core/net/connect_override.dart';
+import 'package:nexus_pulse/core/net/home_probe.dart';
 import 'package:nexus_pulse/core/net/read_only_client.dart';
 
 /// A throwaway self-signed certificate for jellyfin.example.com, generated
@@ -91,5 +92,28 @@ void main() {
       wrong.get(Uri.parse('https://radarr.example.com/')),
       throwsA(anything),
     );
+  });
+
+  test('home check: valid certificate for the service name only', () async {
+    final serverCtx = SecurityContext()
+      ..useCertificateChain('$certDir/cert.pem')
+      ..usePrivateKey('$certDir/key.pem');
+    final server = await SecureServerSocket.bind(
+      InternetAddress.loopbackIPv4,
+      0,
+      serverCtx,
+    );
+    addTearDown(server.close);
+    server.listen((s) => s.destroy(), onError: (Object _) {});
+    final clientCtx = SecurityContext(withTrustedRoots: false)
+      ..setTrustedCertificates('$certDir/cert.pem');
+    Future<bool> check(String name) => traefikAnswers(
+      '127.0.0.1:${server.port}',
+      defaultPort: 443,
+      tlsHost: name,
+      context: clientCtx,
+    );
+    expect(await check('jellyfin.example.com'), isTrue);
+    expect(await check('other.example.org'), isFalse);
   });
 }

@@ -5,6 +5,9 @@ import '../core/health/health_result.dart';
 import '../core/health/probe.dart';
 import '../core/net/connect_override.dart';
 import '../core/net/read_only_client.dart';
+import '../core/security/authenticator.dart';
+import '../domain/app_lock.dart';
+import '../domain/auto_profile.dart';
 import '../data/app_config.dart';
 import '../data/config_repository.dart';
 import '../data/config_transfer.dart';
@@ -57,6 +60,16 @@ final metricsCacheProvider = Provider<MetricsCache>(
 
 /// Injectable clock for freshness calculations and tests.
 final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
+/// Biometrics or the phone's screen lock, for the app lock.
+final authenticatorProvider = Provider<Authenticator>(
+  (ref) => DeviceAuthenticator(),
+);
+
+/// All app-lock authentications go through this guard.
+final authGuardProvider = Provider<AuthGuard>(
+  (ref) => AuthGuard(ref.watch(authenticatorProvider)),
+);
 
 /// Underlying network client. Never used directly for requests: wrap it in
 /// a [ReadOnlyClient] (see [httpClientProvider] and integration runs).
@@ -285,24 +298,41 @@ class ConfigController extends AsyncNotifier<AppConfig> {
 
   /// Switches profile. Also switches the dashboard layout when the profile
   /// names one. Credentials and pairings are not touched.
-  Future<void> setActiveProfile(String id) async {
+  ///
+  /// [automatic] marks a switch made by automatic profile switching.
+  Future<void> setActiveProfile(String id, {bool automatic = false}) async {
     await _update((c) {
       final profiles = c.profiles.select(id);
+      // Choosing a profile by hand turns automatic switching off, so the
+      // choice sticks.
+      final auto = automatic
+          ? c.autoProfile
+          : c.autoProfile.copyWith(enabled: false);
       final layout = profiles.active.dashboardLayoutId;
       final dashboard =
           layout != null && c.dashboard.layouts.any((l) => l.id == layout)
           ? c.dashboard.select(layout)
           : c.dashboard;
-      return c.copyWith(profiles: profiles, dashboard: dashboard);
+      return c.copyWith(
+        profiles: profiles,
+        dashboard: dashboard,
+        autoProfile: auto,
+      );
     });
     final name = (await future).profiles.active.name;
     await ref
         .read(timelineProvider.notifier)
-        .record(EventKind.profileSwitched, name);
+        .record(EventKind.profileSwitched, name, automatic ? 'Automatic' : '');
   }
 
   Future<void> setProfiles(ProfilePrefs prefs) =>
       _update((c) => c.copyWith(profiles: prefs));
+
+  Future<void> setLock(LockPrefs prefs) =>
+      _update((c) => c.copyWith(lock: prefs));
+
+  Future<void> setAutoProfile(AutoProfilePrefs prefs) =>
+      _update((c) => c.copyWith(autoProfile: prefs));
 
   Future<void> setDashboard(DashboardPrefs prefs) =>
       _update((c) => c.copyWith(dashboard: prefs));

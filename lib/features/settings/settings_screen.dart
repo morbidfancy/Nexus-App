@@ -12,6 +12,7 @@ import '../../domain/url_settings.dart';
 import '../../state/providers.dart';
 import '../../ui/widgets.dart';
 import 'monitoring_settings.dart';
+import 'security_settings.dart';
 import 'traefik_addresses.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -317,6 +318,8 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
         ),
         const SizedBox(height: 24),
         const MonitoringSettings(),
+        const SizedBox(height: 24),
+        const SecuritySettings(),
         const SizedBox(height: 24),
         Text('Backup', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),

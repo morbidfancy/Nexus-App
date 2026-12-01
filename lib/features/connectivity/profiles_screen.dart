@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/profile.dart';
 import '../../state/providers.dart';
 import '../../ui/widgets.dart';
+import 'auto_profile_section.dart';
 
 /// Create, edit and switch Nexus profiles (Home, Remote, Hospital, Travel…).
 class ProfilesScreen extends ConsumerWidget {
@@ -31,6 +32,8 @@ class ProfilesScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          const AutoProfileSection(),
+          const Divider(height: 32),
           Row(
             children: [
               Expanded(

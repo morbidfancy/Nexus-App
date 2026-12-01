@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../features/security/app_lock_gate.dart';
 import 'router.dart';
 import 'theme.dart';
 
@@ -28,6 +29,8 @@ class _NexusPulseAppState extends State<NexusPulseApp> {
       darkTheme: darkTheme,
       themeMode: ThemeMode.dark,
       routerConfig: _router,
+      builder: (context, child) =>
+          AppLockGate(child: child ?? const SizedBox.shrink()),
     );
   }
 }
