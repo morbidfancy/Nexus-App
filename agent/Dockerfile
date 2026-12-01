@@ -6,7 +6,7 @@ COPY packages/pulse_metrics packages/pulse_metrics
 COPY agent/pubspec.yaml agent/pubspec.lock agent/
 RUN cd agent && dart pub get --enforce-lockfile
 COPY agent agent
-RUN cd agent && dart compile exe bin/nexus_pulse_agent.dart -o /out/nexus-pulse-agent
+RUN mkdir -p /out && cd agent && dart compile exe bin/nexus_pulse_agent.dart -o /out/nexus-pulse-agent
 
 # Debian slim provides coreutils `df`, used read-only for mount usage.
 FROM debian:bookworm-slim
