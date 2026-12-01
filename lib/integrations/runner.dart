@@ -22,20 +22,31 @@ const _privateOrder = [
 
 /// Addresses an integration may use, in order.
 ///
-/// If the instance has private endpoints or a direct address, only those are
+/// [order] is the active profile's connectivity order (defaults to all
+/// private networks, then direct, then the Traefik route). If the instance has
+/// private endpoints or a direct address usable under [order], only those are
 /// used: a failing private endpoint never falls back to the Traefik route.
-/// Otherwise the Traefik route is used.
+/// Otherwise the Traefik route is used, and only if [order] lists it.
 List<ResolvedUrl> apiCandidates(
   ServiceInstance instance,
   UrlSettings settings, {
   IntegrationDefinition? integration,
   UrlResolver resolver = const UrlResolver(),
+  List<Connectivity>? order,
 }) {
+  final effective =
+      order ??
+      [
+        for (final k in _privateOrder) PrivateConnection(k),
+        const DirectConnection(),
+        const TraefikRoute(),
+      ];
   final explicit = resolver.candidates(instance, settings, [
-    for (final k in _privateOrder) PrivateConnection(k),
-    const DirectConnection(),
+    for (final c in effective)
+      if (c is! TraefikRoute) c,
   ]);
   if (explicit.isNotEmpty) return explicit;
+  if (!effective.contains(const TraefikRoute())) return const [];
   return resolver.candidates(instance, settings, const [
     TraefikRoute(),
   ], integration: integration);
@@ -65,18 +76,20 @@ Future<IntegrationRun> runIntegration({
   required DateTime Function() clock,
   IntegrationDefinition? integration,
   UrlResolver resolver = const UrlResolver(),
+  List<Connectivity>? order,
 }) async {
   final candidates = apiCandidates(
     instance,
     settings,
     integration: integration,
     resolver: resolver,
+    order: order,
   );
   if (candidates.isEmpty) {
     return IntegrationRun(
       const ReportError(
         ReportErrorKind.unreachable,
-        'No address configured for this service',
+        'No address for this service is allowed in the active profile',
       ),
       clock(),
     );

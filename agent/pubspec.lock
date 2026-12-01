@@ -82,7 +82,7 @@ packages:
     source: hosted
     version: "1.16.2"
   crypto:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: crypto
       sha256: e3626ae6270383c9e3a549f34c9e4cd26c09ae6a9adaab2bf4737a00340efdc4
@@ -232,6 +232,14 @@ packages:
       relative: true
     source: path
     version: "0.1.0"
+  qr:
+    dependency: "direct main"
+    description:
+      name: qr
+      sha256: f9461594b257c2ec882159fb8100db28408f6aacdba5b21f109708bce2e482b6
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.0.1"
   shelf:
     dependency: transitive
     description:

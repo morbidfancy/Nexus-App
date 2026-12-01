@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:nexus_pulse_agent/agent.dart';
 import 'package:pulse_metrics/pulse_metrics.dart';
 import 'package:test/test.dart';
@@ -107,7 +110,7 @@ void main() {
       h = AgentHandler(token: token, latest: () => latest, clock: () => now);
     });
 
-    AgentResponse get(
+    Future<AgentResponse> get(
       String path, {
       String? auth,
       String method = 'GET',
@@ -119,54 +122,73 @@ void main() {
       clientAddress: ip,
     );
 
-    test('health needs no token and reveals no host data', () {
-      final r = get('/v1/health');
+    test('health needs no token and reveals no host data', () async {
+      final r = await get('/v1/health');
       expect(r.status, 200);
       expect(
         r.body!.keys,
-        unorderedEquals(['status', 'agentVersion', 'schema']),
+        unorderedEquals(['status', 'agentVersion', 'schema', 'pairing']),
       );
+      expect(r.body!['pairing'], isFalse);
     });
 
-    test('snapshot requires the bearer token', () {
-      expect(get('/v1/snapshot').status, 401);
-      expect(get('/v1/snapshot', auth: 'Bearer wrong').status, 401);
-      expect(get('/v1/snapshot', auth: 'Basic $token').status, 401);
-      final ok = get('/v1/snapshot', auth: 'Bearer $token');
+    test('snapshot requires the bearer token', () async {
+      expect((await get('/v1/snapshot')).status, 401);
+      expect((await get('/v1/snapshot', auth: 'Bearer wrong')).status, 401);
+      expect((await get('/v1/snapshot', auth: 'Basic $token')).status, 401);
+      final ok = await get('/v1/snapshot', auth: 'Bearer $token');
       expect(ok.status, 200);
       expect(ok.body!['schema'], snapshotSchemaVersion);
       expect(ok.headers['cache-control'], 'no-store');
     });
 
-    test('503 before the first sample', () {
+    test('503 before the first sample', () async {
       latest = null;
-      expect(get('/v1/snapshot', auth: 'Bearer $token').status, 503);
+      expect((await get('/v1/snapshot', auth: 'Bearer $token')).status, 503);
     });
 
-    test('only GET and HEAD; unknown paths are 404', () {
-      for (final m in ['POST', 'PUT', 'DELETE', 'PATCH']) {
-        final r = get('/v1/snapshot', method: m, auth: 'Bearer $token');
+    test('only GET and HEAD, plus the two pairing POSTs', () async {
+      for (final m in ['PUT', 'DELETE', 'PATCH']) {
+        final r = await get('/v1/snapshot', method: m, auth: 'Bearer $token');
         expect(r.status, 405, reason: m);
         expect(r.headers['allow'], 'GET, HEAD');
       }
       expect(
-        get('/v1/snapshot', method: 'HEAD', auth: 'Bearer $token').status,
+        (await get(
+          '/v1/snapshot',
+          method: 'POST',
+          auth: 'Bearer $token',
+        )).status,
+        405,
+      );
+      expect(
+        (await get(
+          '/v1/snapshot',
+          method: 'HEAD',
+          auth: 'Bearer $token',
+        )).status,
         200,
       );
-      expect(get('/admin').status, 404);
+      expect((await get('/admin')).status, 404);
+      // Pairing is off without a state directory.
+      expect((await get('/v1/pair', method: 'POST')).status, 404);
     });
 
-    test('locks out an address after repeated failures', () {
+    test('locks out an address after repeated failures', () async {
       for (var i = 0; i < 10; i++) {
-        expect(get('/v1/snapshot', auth: 'Bearer nope').status, 401);
+        expect((await get('/v1/snapshot', auth: 'Bearer nope')).status, 401);
       }
-      expect(get('/v1/snapshot', auth: 'Bearer $token').status, 429);
+      expect((await get('/v1/snapshot', auth: 'Bearer $token')).status, 429);
       expect(
-        get('/v1/snapshot', auth: 'Bearer $token', ip: '100.64.0.3').status,
+        (await get(
+          '/v1/snapshot',
+          auth: 'Bearer $token',
+          ip: '100.64.0.3',
+        )).status,
         200,
       );
       now = now.add(const Duration(minutes: 2));
-      expect(get('/v1/snapshot', auth: 'Bearer $token').status, 200);
+      expect((await get('/v1/snapshot', auth: 'Bearer $token')).status, 200);
     });
 
     test('constant-time comparison', () {
@@ -175,5 +197,205 @@ void main() {
       expect(constantTimeEquals('abc', 'abcd'), isFalse);
       expect(constantTimeEquals('', 'a'), isFalse);
     });
+  });
+
+  group('pairing', () {
+    late Directory dir;
+    late DeviceRegistry registry;
+    late AgentHandler h;
+    var now = DateTime.utc(2026, 12, 1, 10);
+
+    setUp(() async {
+      dir = await Directory.systemTemp.createTemp('agent-state');
+      registry = await DeviceRegistry.open(dir.path);
+      now = DateTime.utc(2026, 12, 1, 10);
+      h = AgentHandler(latest: snapshot, devices: registry, clock: () => now);
+    });
+    tearDown(() => dir.delete(recursive: true));
+
+    Future<AgentResponse> call(
+      String method,
+      String path, {
+      String? auth,
+      String? body,
+      String ip = '100.64.0.9',
+    }) => h.handle(
+      method: method,
+      path: path,
+      authorization: auth,
+      clientAddress: ip,
+      body: body,
+    );
+
+    Future<PairingResult> pair({
+      Set<Scope> scopes = const {Scope.metrics},
+    }) async {
+      final code = await registry.createEnrollment(
+        deviceName: 'Pixel',
+        scopes: scopes,
+        now: now,
+      );
+      final r = await call(
+        'POST',
+        '/v1/pair',
+        body: jsonEncode({'code': code}),
+      );
+      expect(r.status, 200);
+      return PairingResult.fromJson(r.body);
+    }
+
+    test('health exposes the host identity for pinning', () async {
+      final r = await call('GET', '/v1/health');
+      expect(r.body!['hostId'], registry.hostId);
+      expect(r.body!['pairing'], isTrue);
+    });
+
+    test('a code pairs once and gives a working device token', () async {
+      final code = await registry.createEnrollment(
+        deviceName: 'Pixel',
+        scopes: {Scope.metrics},
+        now: now,
+      );
+      final first = await call(
+        'POST',
+        '/v1/pair',
+        body: jsonEncode({'code': code}),
+      );
+      final result = PairingResult.fromJson(first.body);
+      expect(result.hostId, registry.hostId);
+      expect(result.token.length, greaterThanOrEqualTo(32));
+      final again = await call(
+        'POST',
+        '/v1/pair',
+        body: jsonEncode({'code': code}),
+      );
+      expect(again.status, 403, reason: 'single use');
+      final snap = await call(
+        'GET',
+        '/v1/snapshot',
+        auth: 'Bearer ${result.token}',
+      );
+      expect(snap.status, 200);
+      expect(snap.body!['hostId'], registry.hostId);
+    });
+
+    test('expired codes are refused', () async {
+      final code = await registry.createEnrollment(
+        deviceName: 'Pixel',
+        scopes: {Scope.metrics},
+        now: now,
+      );
+      now = now.add(const Duration(minutes: 11));
+      expect(
+        (await call(
+          'POST',
+          '/v1/pair',
+          body: jsonEncode({'code': code}),
+        )).status,
+        403,
+      );
+    });
+
+    test('scopes limit what a device reads', () async {
+      final metricsOnly = await pair();
+      final r = await call(
+        'GET',
+        '/v1/snapshot',
+        auth: 'Bearer ${metricsOnly.token}',
+      );
+      expect(
+        (r.body!['containers'] as Map)['reason'],
+        contains('not permitted'),
+      );
+      final both = await pair(scopes: {Scope.metrics, Scope.containers});
+      final r2 = await call(
+        'GET',
+        '/v1/snapshot',
+        auth: 'Bearer ${both.token}',
+      );
+      expect(
+        (r2.body!['containers'] as Map)['reason'],
+        isNot(contains('not permitted')),
+      );
+    });
+
+    test('a device can revoke itself; revoked tokens stop working', () async {
+      final result = await pair();
+      expect(
+        (await call(
+          'POST',
+          '/v1/devices/self/revoke',
+          auth: 'Bearer ${result.token}',
+        )).status,
+        204,
+      );
+      expect(
+        (await call(
+          'GET',
+          '/v1/snapshot',
+          auth: 'Bearer ${result.token}',
+        )).status,
+        401,
+      );
+    });
+
+    test('revocation by the host CLI is picked up by the running agent', () async {
+      final result = await pair();
+      // A separate registry instance, like the CLI process, revokes the device.
+      final cli = await DeviceRegistry.open(dir.path);
+      await Future<void>.delayed(const Duration(milliseconds: 1100));
+      expect(await cli.revoke(result.deviceId), isTrue);
+      expect(
+        (await call(
+          'GET',
+          '/v1/snapshot',
+          auth: 'Bearer ${result.token}',
+        )).status,
+        401,
+      );
+    });
+
+    test('only hashes are stored on disk', () async {
+      final result = await pair();
+      final text = await File('${dir.path}/state.json').readAsString();
+      expect(text, isNot(contains(result.token)));
+      expect(text, contains(registry.hostId));
+    });
+
+    test('bad pairing requests count toward the lockout', () async {
+      for (var i = 0; i < 10; i++) {
+        await call('POST', '/v1/pair', body: jsonEncode({'code': 'guess$i'}));
+      }
+      final code = await registry.createEnrollment(
+        deviceName: 'P',
+        scopes: {Scope.metrics},
+        now: now,
+      );
+      expect(
+        (await call(
+          'POST',
+          '/v1/pair',
+          body: jsonEncode({'code': code}),
+        )).status,
+        429,
+      );
+    });
+  });
+
+  group('pairing config', () {
+    test('state dir alone is enough; static token optional', () async {
+      final c = await AgentConfig.fromEnvironment({
+        'NEXUS_AGENT_STATE_DIR': '/var/lib/agent',
+        'NEXUS_AGENT_BIND': '100.64.0.5',
+      }, readFile: (_) async => null);
+      expect(c.token, isNull);
+      expect(c.pairUrl.toString(), 'http://100.64.0.5:9465');
+      expect(c.toString(), contains('pairing: on'));
+    });
+  });
+
+  test('QR text renders', () {
+    final q = qrText('nexuspulse://pair?x=1');
+    expect(q.split('\n').length, greaterThan(10));
   });
 }

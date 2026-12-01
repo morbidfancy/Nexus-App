@@ -242,12 +242,17 @@ class HostSnapshot {
     required this.network,
     required this.gpu,
     required this.diskHealth,
+    this.hostId,
     this.containers = const Unsupported(
       'Container monitoring is not enabled on this agent',
     ),
   });
 
   final String agentVersion;
+
+  /// Identity of the host the agent runs on. The app pins it at pairing and
+  /// refuses readings from a different host. Null from agents before v0.2.
+  final String? hostId;
   final DateTime collectedAt;
 
   /// How often the agent collects; consumers use it to judge staleness.
@@ -287,6 +292,7 @@ class HostSnapshot {
   Map<String, Object?> toJson() => {
     'schema': snapshotSchemaVersion,
     'agentVersion': agentVersion,
+    if (hostId != null) 'hostId': hostId,
     'collectedAt': collectedAt.toUtc().toIso8601String(),
     'intervalSeconds': intervalSeconds,
     'host': host.toJson(),
@@ -315,6 +321,7 @@ class HostSnapshot {
     final interval = asInt(json['intervalSeconds']);
     return HostSnapshot(
       agentVersion: asString(json['agentVersion']) ?? 'unknown',
+      hostId: asString(json['hostId']),
       collectedAt: at.toUtc(),
       intervalSeconds: interval == null || interval <= 0 ? 10 : interval,
       host: HostInfo.fromJson(json['host']),

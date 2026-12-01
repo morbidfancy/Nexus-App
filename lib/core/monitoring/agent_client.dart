@@ -21,7 +21,9 @@ enum AgentErrorKind {
   unauthorized('Token rejected'),
   notReady('Agent starting'),
   badResponse('Unexpected response'),
-  tooNew('Update the app');
+  tooNew('Update the app'),
+  notInProfile('Not used in this profile'),
+  identityMismatch('Different host');
 
   const AgentErrorKind(this.label);
   final String label;

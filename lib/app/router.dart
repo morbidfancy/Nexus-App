@@ -3,11 +3,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../features/catalog/catalog_screen.dart';
 import '../features/command/command_center_screen.dart';
+import '../features/connectivity/connectivity_screen.dart';
+import '../features/connectivity/profiles_screen.dart';
 import '../features/dashboard/dashboard_edit_screen.dart';
 import '../features/dashboard/dashboard_screen.dart';
 import '../features/host/containers_screen.dart';
 import '../features/host/host_screen.dart';
 import '../features/instance/instance_screen.dart';
+import '../features/settings/pairing.dart';
 import '../features/settings/settings_screen.dart';
 
 GoRouter createRouter() => GoRouter(
@@ -50,6 +53,12 @@ GoRouter createRouter() => GoRouter(
       builder: (_, _) => const DashboardEditScreen(),
     ),
     GoRoute(path: '/command', builder: (_, _) => const CommandCenterScreen()),
+    GoRoute(path: '/profiles', builder: (_, _) => const ProfilesScreen()),
+    GoRoute(
+      path: '/connectivity',
+      builder: (_, _) => const ConnectivityScreen(),
+    ),
+    GoRoute(path: '/pair/scan', builder: (_, _) => const PairScanScreen()),
     GoRoute(
       path: '/host/:id',
       builder: (_, state) => HostScreen(id: state.pathParameters['id']!),

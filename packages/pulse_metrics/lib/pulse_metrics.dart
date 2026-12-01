@@ -3,4 +3,5 @@ library;
 
 export 'src/containers.dart';
 export 'src/metric.dart';
+export 'src/pairing.dart';
 export 'src/snapshot.dart';

@@ -1,6 +1,7 @@
 import '../core/net/url_validation.dart';
 import '../domain/dashboard.dart';
 import '../domain/monitored_host.dart';
+import '../domain/profile.dart';
 import '../domain/service_instance.dart';
 import '../domain/slug.dart';
 import '../domain/url_settings.dart';
@@ -26,6 +27,7 @@ Map<String, Object?> encodeConfig(AppConfig config) => {
   'instances': [for (final i in config.instances) i.toJson()],
   'hosts': [for (final h in config.hosts) h.toJson()],
   'dashboard': config.dashboard.toJson(),
+  'profiles': config.profiles.toJson(),
 };
 
 /// Decodes and migrates stored JSON. Invalid parts are dropped, never fatal.
@@ -54,6 +56,7 @@ AppConfig _decodeV1(Map<Object?, Object?> json) {
     instances: instances,
     hosts: _decodeHosts(json['hosts']),
     dashboard: DashboardPrefs.fromJson(json['dashboard']),
+    profiles: ProfilePrefs.fromJson(json['profiles']),
   );
 }
 

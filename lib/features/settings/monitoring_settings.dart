@@ -5,10 +5,14 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/monitoring/agent_client.dart';
+
+import 'package:pulse_metrics/pulse_metrics.dart';
+
 import '../../core/net/url_validation.dart';
 import '../../domain/monitored_host.dart';
 import '../../domain/service_instance.dart';
 import '../../state/providers.dart';
+import 'pairing.dart';
 
 /// Settings section listing monitoring agents.
 class MonitoringSettings extends ConsumerWidget {
@@ -32,7 +36,16 @@ class MonitoringSettings extends ConsumerWidget {
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.dns_outlined),
             title: Text(h.name),
-            subtitle: Text('${h.kind.label} · ${h.url}'),
+            subtitle: Text(
+              [
+                '${h.kind.label} · ${h.url}',
+                if (h.isPaired)
+                  'paired · ${shortFingerprint(h.hostId ?? '')} · '
+                      '${h.scopes.map((s) => s.name).join(', ')}'
+                else
+                  'static token',
+              ].join('\n'),
+            ),
             onTap: () => unawaited(context.push('/host/${h.id}')),
             trailing: IconButton(
               tooltip: 'Remove ${h.name}',
@@ -40,15 +53,17 @@ class MonitoringSettings extends ConsumerWidget {
               onPressed: () => _confirmRemove(context, ref, h),
             ),
           ),
+        const PairButtons(),
+        const SizedBox(height: 8),
         Align(
           alignment: Alignment.centerLeft,
-          child: OutlinedButton.icon(
+          child: TextButton.icon(
             onPressed: () => showDialog<void>(
               context: context,
               builder: (_) => const AddHostDialog(),
             ),
             icon: const Icon(Icons.add),
-            label: const Text('Add monitoring agent'),
+            label: const Text('Add with a static token'),
           ),
         ),
       ],
@@ -66,7 +81,8 @@ class MonitoringSettings extends ConsumerWidget {
         title: Text('Remove ${host.name}?'),
         content: const Text(
           'Removes it from Nexus Pulse with its stored token and cached '
-          'readings. The agent itself keeps running.',
+          'readings. A paired phone also asks the agent to revoke its '
+          'token. The agent itself keeps running.',
         ),
         actions: [
           TextButton(
@@ -80,7 +96,22 @@ class MonitoringSettings extends ConsumerWidget {
         ],
       ),
     );
-    if (ok == true) await ref.read(configProvider.notifier).removeHost(host.id);
+    if (ok != true) return;
+    final revoked = await ref.read(configProvider.notifier).removeHost(host.id);
+    ref.read(hostMetricsProvider.notifier).forget(host.id);
+    if (host.isPaired && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            revoked
+                ? 'Removed and revoked on the agent.'
+                : 'Removed. The agent could not be reached to revoke this '
+                      'phone; run "nexus-pulse-agent revoke ${host.deviceId}" '
+                      'on the host.',
+          ),
+        ),
+      );
+    }
   }
 }
 

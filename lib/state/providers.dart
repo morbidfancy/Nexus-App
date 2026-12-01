@@ -14,7 +14,13 @@ import '../domain/host_status.dart';
 import '../domain/monitored_host.dart';
 import '../domain/slug.dart';
 import '../data/profile_import.dart';
+
+import 'package:pulse_metrics/pulse_metrics.dart';
+
+import '../core/monitoring/pairing_client.dart';
 import '../domain/builtin_integrations.dart';
+import '../domain/connectivity.dart';
+import '../domain/profile.dart';
 import '../domain/dashboard.dart';
 import '../domain/freshness.dart';
 import '../domain/instance_factory.dart';
@@ -177,13 +183,80 @@ class ConfigController extends AsyncNotifier<AppConfig> {
   }
 
   /// Removes a host, its stored token and its cached metrics.
-  Future<void> removeHost(String id) async {
+  /// For paired hosts the agent is asked to revoke this phone's token first;
+  /// returns false when that could not be confirmed (the host operator can
+  /// still revoke it with `nexus-pulse-agent revoke`).
+  Future<bool> removeHost(String id) async {
+    final current = await future;
+    final host = current.hosts.where((h) => h.id == id).firstOrNull;
+    var revoked = true;
+    if (host != null && host.isPaired) {
+      final token = await ref
+          .read(secretStoreProvider)
+          .read(id, MonitoredHost.tokenSecret);
+      final base = Uri.tryParse(host.url);
+      revoked =
+          token != null &&
+          base != null &&
+          await revokeSelf(ref.read(rawHttpClientProvider), base, token);
+    }
     await ref.read(secretStoreProvider).deleteAll(id);
     await ref.read(metricsCacheProvider).delete(id);
     await _update(
       (c) => c.copyWith(hosts: c.hosts.where((h) => h.id != id).toList()),
     );
+    return revoked;
   }
+
+  /// Adds a host after a successful pairing. The token goes to secure storage.
+  Future<MonitoredHost> addPairedHost({
+    required PairingLink link,
+    required PairingResult result,
+    required NetworkKind kind,
+    String? name,
+  }) async {
+    final current = await future;
+    final display = (name ?? link.hostName).trim().isEmpty
+        ? 'Host'
+        : (name ?? link.hostName).trim();
+    final base = normalizeSlug(display).isEmpty
+        ? 'host'
+        : normalizeSlug(display);
+    final ids = current.hosts.map((h) => h.id).toSet();
+    var id = base;
+    for (var n = 2; ids.contains(id); n++) {
+      id = '$base-$n';
+    }
+    final host = MonitoredHost(
+      id: id,
+      name: display,
+      kind: kind,
+      url: link.agentUrl.toString(),
+      hostId: result.hostId,
+      deviceId: result.deviceId,
+      scopes: result.scopes,
+    );
+    await ref
+        .read(secretStoreProvider)
+        .write(id, MonitoredHost.tokenSecret, result.token);
+    await _update((c) => c.copyWith(hosts: [...c.hosts, host]));
+    return host;
+  }
+
+  /// Switches profile. Also switches the dashboard layout when the profile
+  /// names one. Credentials and pairings are not touched.
+  Future<void> setActiveProfile(String id) => _update((c) {
+    final profiles = c.profiles.select(id);
+    final layout = profiles.active.dashboardLayoutId;
+    final dashboard =
+        layout != null && c.dashboard.layouts.any((l) => l.id == layout)
+        ? c.dashboard.select(layout)
+        : c.dashboard;
+    return c.copyWith(profiles: profiles, dashboard: dashboard);
+  });
+
+  Future<void> setProfiles(ProfilePrefs prefs) =>
+      _update((c) => c.copyWith(profiles: prefs));
 
   Future<void> setDashboard(DashboardPrefs prefs) =>
       _update((c) => c.copyWith(dashboard: prefs));
@@ -217,29 +290,37 @@ class HealthChecks extends Notifier<Map<Uri, CheckRecord>> {
 
   /// Checks the Traefik route of every instance that has a checkable URL,
   /// a few at a time. Link-only services are skipped.
+  /// Checks every service under the active profile, a few services at a
+  /// time. For each service the profile's addresses are tried in order until
+  /// one answers (controlled fallback); addresses the profile does not list
+  /// are never contacted. Link-only services are skipped.
   Future<void> checkAll({int concurrency = 3}) async {
     final config = await ref.read(configProvider.future);
     final registry = ref.read(registryProvider);
     final resolver = ref.read(resolverProvider);
-    final jobs = <(ResolvedUrl, ProbeSpec)>[];
+    final profile = config.profiles.active;
+    final jobs = <(List<ResolvedUrl>, ProbeSpec)>[];
     for (final i in config.instances) {
       final def = registry.lookup(i.integrationSlug);
       if (def?.type == IntegrationType.link) continue;
-      final r = resolver.resolve(
+      final candidates = profileCandidates(
         i,
         config.url,
-        const TraefikRoute(),
+        profile,
         integration: def,
+        resolver: resolver,
       );
-      if (r is ResolvedUrl) {
-        jobs.add((r, def?.healthCheck ?? const ProbeSpec()));
+      if (candidates.isNotEmpty) {
+        jobs.add((candidates, def?.healthCheck ?? const ProbeSpec()));
       }
     }
     var next = 0;
     Future<void> worker() async {
       while (next < jobs.length) {
-        final (url, spec) = jobs[next++];
-        await check(url, spec);
+        final (candidates, spec) = jobs[next++];
+        for (final url in candidates) {
+          if (isUp(await check(url, spec))) break;
+        }
       }
     }
 
@@ -311,6 +392,9 @@ class HostMetrics extends Notifier<Map<String, HostState>> {
     await Future.wait(config.hosts.map(refresh));
   }
 
+  /// Clears data for a host, for example after removing it.
+  void forget(String hostId) => state = {...state}..remove(hostId);
+
   /// Fetches one host. On failure the last snapshot is kept and the error is
   /// recorded, so the UI can show cached data as disconnected.
   Future<void> refresh(MonitoredHost host) async {
@@ -321,8 +405,14 @@ class HostMetrics extends Notifier<Map<String, HostState>> {
         .read(secretStoreProvider)
         .read(host.id, MonitoredHost.tokenSecret);
     final base = Uri.tryParse(host.url);
+    final profile = (await ref.read(configProvider.future)).profiles.active;
     final AgentResult result;
-    if (token == null) {
+    if (!profile.allowsKind(host.kind)) {
+      result = AgentError(
+        AgentErrorKind.notInProfile,
+        '${host.kind.label} is not used in the ${profile.name} profile',
+      );
+    } else if (token == null) {
       result = const AgentError(
         AgentErrorKind.unauthorized,
         'No token saved for this host',
@@ -333,7 +423,22 @@ class HostMetrics extends Notifier<Map<String, HostState>> {
         'Invalid agent URL',
       );
     } else {
-      result = await fetchSnapshot(ref.read(httpClientProvider), base, token);
+      final fetched = await fetchSnapshot(
+        ref.read(httpClientProvider),
+        base,
+        token,
+      );
+      // A paired host's identity is pinned: refuse readings from any other.
+      result = switch (fetched) {
+        AgentOk(:final snapshot)
+            when host.hostId != null && snapshot.hostId != host.hostId =>
+          const AgentError(
+            AgentErrorKind.identityMismatch,
+            'A different host answered at this address. Its readings were '
+            'not shown.',
+          ),
+        _ => fetched,
+      };
     }
     final current = state[host.id] ?? previous;
     switch (result) {
@@ -423,6 +528,7 @@ class IntegrationReports extends Notifier<Map<String, IntegrationRun>> {
             .read(registryProvider)
             .lookup(instance.integrationSlug),
         resolver: ref.read(resolverProvider),
+        order: config.profiles.active.order,
       );
       state = {...state, instance.id: run};
       return run;

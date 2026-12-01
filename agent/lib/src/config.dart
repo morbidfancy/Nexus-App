@@ -15,6 +15,8 @@ class AgentConfig {
     required this.port,
     required this.token,
     required this.interval,
+    this.stateDir,
+    this.pairUrl,
     required this.paths,
     required this.includeMounts,
     required this.excludeInterfaces,
@@ -24,8 +26,16 @@ class AgentConfig {
 
   final String bindAddress;
   final int port;
-  final String token;
+
+  /// Static operator token; null when only paired devices are used.
+  final String? token;
   final Duration interval;
+
+  /// Directory for host identity and paired devices. Null disables pairing.
+  final String? stateDir;
+
+  /// Address phones should use, written into pairing QR codes.
+  final Uri? pairUrl;
   final CollectorPaths paths;
   final Set<String> includeMounts;
   final RegExp? excludeInterfaces;
@@ -56,10 +66,14 @@ class AgentConfig {
         throw ConfigError('Cannot read NEXUS_AGENT_TOKEN_FILE');
       }
     }
-    if (token == null) {
-      throw ConfigError('Set NEXUS_AGENT_TOKEN or NEXUS_AGENT_TOKEN_FILE');
+    final stateDir = get('STATE_DIR');
+    if (token == null && stateDir == null) {
+      throw ConfigError(
+        'Set NEXUS_AGENT_TOKEN, NEXUS_AGENT_TOKEN_FILE or NEXUS_AGENT_STATE_DIR '
+        '(for paired devices)',
+      );
     }
-    if (token.length < minTokenLength) {
+    if (token != null && token.length < minTokenLength) {
       throw ConfigError(
         'The token must be at least $minTokenLength characters',
       );
@@ -107,10 +121,21 @@ class AgentConfig {
         'NEXUS_AGENT_CONTAINER_INTERVAL_SECONDS must be 10-600',
       );
     }
+    final pairRaw = get('PAIR_URL');
+    final pairUrl = pairRaw == null
+        ? Uri(scheme: 'http', host: bind, port: port)
+        : Uri.tryParse(pairRaw);
+    if (pairUrl == null ||
+        (pairUrl.scheme != 'http' && pairUrl.scheme != 'https') ||
+        pairUrl.host.isEmpty) {
+      throw ConfigError('NEXUS_AGENT_PAIR_URL must be an http(s) URL');
+    }
     return AgentConfig(
       bindAddress: bind,
       port: port,
       token: token,
+      stateDir: stateDir,
+      pairUrl: pairUrl,
       interval: Duration(seconds: seconds),
       paths: CollectorPaths(
         procRoot: get('PROC_ROOT') ?? '/proc',
@@ -133,5 +158,6 @@ class AgentConfig {
       'proc: ${paths.procRoot}, sys: ${paths.sysRoot}, host: ${paths.hostRoot}, '
       'mounts: ${includeMounts.isEmpty ? 'auto' : includeMounts.join(',')}, '
       'containers: ${dockerApi == null ? 'off' : 'every ${containerInterval.inSeconds}s'}, '
-      'token: <redacted>)';
+      'pairing: ${stateDir == null ? 'off' : 'on'}, '
+      'static token: ${token == null ? 'none' : '<redacted>'})';
 }
