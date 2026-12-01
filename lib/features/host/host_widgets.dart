@@ -35,12 +35,13 @@ class MetricText extends StatelessWidget {
 }
 
 /// Resolves which host a widget shows and how fresh its data is.
-({MonitoredHost? host, HostState? state, DataFreshness freshness}) primaryHost(
+/// State and freshness of one host.
+({HostState? state, DataFreshness freshness}) hostView(
   WidgetRef ref,
   AppConfig config,
+  MonitoredHost host,
 ) {
-  final host = config.hosts.isEmpty ? null : config.hosts.first;
-  final state = host == null ? null : ref.watch(hostMetricsProvider)[host.id];
+  final state = ref.watch(hostMetricsProvider)[host.id];
   final freshness = state == null
       ? DataFreshness.unchecked
       : hostFreshness(
@@ -48,10 +49,11 @@ class MetricText extends StatelessWidget {
           now: ref.watch(clockProvider)(),
           refreshInterval: config.dashboard.active.refreshInterval,
         );
-  return (host: host, state: state, freshness: freshness);
+  return (state: state, freshness: freshness);
 }
 
-/// Body of a host widget on the dashboard.
+/// Body of a host widget on the dashboard. With several hosts, each gets a
+/// labelled section.
 class HostWidgetBody extends ConsumerWidget {
   const HostWidgetBody(this.kind, this.config, {super.key});
   final WidgetKind kind;
@@ -59,32 +61,68 @@ class HostWidgetBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final (:host, :state, :freshness) = primaryHost(ref, config);
     final muted = Theme.of(context).textTheme.bodySmall;
-    if (host == null) {
+    if (config.hosts.isEmpty) {
       return Text(
         'No monitoring agent configured. Add one in Settings → Monitoring.',
         style: muted,
       );
     }
+    final many = config.hosts.length > 1;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final host in config.hosts)
+          Padding(
+            padding: EdgeInsets.only(bottom: many ? 8 : 0),
+            child: _OneHost(
+              kind: kind,
+              config: config,
+              host: host,
+              labelled: many,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _OneHost extends ConsumerWidget {
+  const _OneHost({
+    required this.kind,
+    required this.config,
+    required this.host,
+    required this.labelled,
+  });
+  final WidgetKind kind;
+  final AppConfig config;
+  final MonitoredHost host;
+  final bool labelled;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final (:state, :freshness) = hostView(ref, config, host);
+    final t = Theme.of(context).textTheme;
     final snapshot = state?.snapshot;
+    final Widget body;
     if (snapshot == null) {
-      return Text(
+      body = Text(
         state?.loading == true
             ? 'Loading…'
             : state?.error?.message ?? 'Waiting for the first reading',
-        style: muted,
+        style: t.bodySmall,
       );
+    } else {
+      body = switch (kind) {
+        WidgetKind.hostAvailability => _Availability(host, state!, freshness),
+        WidgetKind.cpu => _Cpu(snapshot),
+        WidgetKind.memory => _Memory(snapshot),
+        WidgetKind.storage => _Storage(snapshot, limit: 3),
+        WidgetKind.network => _Network(snapshot),
+        WidgetKind.containerHealth => ContainerSummaryView(snapshot),
+        _ => const SizedBox.shrink(),
+      };
     }
-    final body = switch (kind) {
-      WidgetKind.hostAvailability => _Availability(host, state!, freshness),
-      WidgetKind.cpu => _Cpu(snapshot),
-      WidgetKind.memory => _Memory(snapshot),
-      WidgetKind.storage => _Storage(snapshot, limit: 3),
-      WidgetKind.network => _Network(snapshot),
-      WidgetKind.containerHealth => ContainerSummaryView(snapshot),
-      _ => const SizedBox.shrink(),
-    };
     return InkWell(
       onTap: () => unawaited(
         context.push(
@@ -96,8 +134,11 @@ class HostWidgetBody extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (labelled && kind != WidgetKind.hostAvailability)
+            Text(host.name, style: t.labelLarge),
           body,
-          if (kind != WidgetKind.hostAvailability &&
+          if (snapshot != null &&
+              kind != WidgetKind.hostAvailability &&
               freshness != DataFreshness.live)
             Padding(
               padding: const EdgeInsets.only(top: 4),

@@ -5,7 +5,7 @@ in the format the addendum (§10) asks for.
 
 Legend: ✅ implemented · 🗓 planned · ⛔ blocked on a decision ([DECISIONS.md](DECISIONS.md))
 
-> **Status:** Flutter confirmed (D0) and milestones M0–M5 approved and
+> **Status:** Flutter confirmed (D0) and milestones M0–M6 approved and
 > complete. Sections 1–4 record the original audit of the Expo scaffold;
 > current status is in section 6.
 
@@ -153,13 +153,13 @@ reviewed by Codex before the next starts.
 | M3 — Dashboard shell and Command Center | 1 | Widget framework (show/hide, reorder, compact/wide, multiple layouts, refresh intervals); loading, live, stale, disconnected, unavailable states; Command Center search and navigation | ✅ Done. Host, container and alert widgets are placeholders marked unavailable until M4, M5 and M7 |
 | M4 — Monitoring agent and host dashboard | 2 | Read-only Linux agent with a token, bound to Tailscale; host metrics model with explicit unavailable values; host widgets and details screen; offline cache | ✅ Done in code. Deployment proposed to the infrastructure repo; not deployed |
 | M5 — Integrations | 3 | Dockhand, Authentik, Infisical, Traefik, Beszel, ARR apps, QUI, container monitoring, each after verification | ✅ Done in code: container monitoring via a restricted proxy; adapters for arr apps, Seerr, Jellyfin, Authentik, Infisical, Autobrr, Traefik and Beszel (unverified). Dockhand and QUI remain reachability-only until their APIs are verified |
-| M6 — Connectivity and multi-host | 4 | Endpoint priority and fail-closed fallback, latency, QR pairing, per-host permissions, profiles | 🗓 |
+| M6 — Connectivity and multi-host | 4 | Endpoint priority and fail-closed fallback, latency, QR pairing, per-host permissions, profiles | ✅ Done: profiles, controlled fallback with latency, connectivity screen, QR pairing with identity pinning and scoped revocable tokens, multi-host widgets. WireGuard, Pangolin and Twingate are endpoint kinds; their own APIs are not integrated |
 | M7 — Operational intelligence | 5 | Alerts, diagnostics, timeline, backups, history charts | 🗓 |
 | M8 — Android extras | 6 | Home-screen widgets and advanced features | 🗓 |
 
 ## 7. Recommended first milestone
 
-**Done:** M0–M5. **Next proposed:** M6 (connectivity manager, multi-host pairing, profiles), which needs approval. The agent and metrics proxy still have to be deployed on Nexus by the owner, and the integrations verified against the live services.
+**Done:** M0–M6. **Next proposed:** M7 (alerts, diagnostics, timeline, backups, history charts), which needs approval. The agent and metrics proxy still have to be deployed on Nexus by the owner, and the integrations verified against the live services.
 
 Original recommendation: **M0 followed by M1.** The URL resolver and the data model are dependencies of
 every later feature (catalog, dashboard, connectivity, monitoring), and the §3.4
@@ -171,4 +171,4 @@ tested logic from the Expo prototype. M1 then adds the instance/endpoint model
 and the resolver, with the acceptance criteria as unit tests and `flutter analyze`
 and `flutter test` results reported.
 
-**M6 awaits approval.**
+**M7 awaits approval.**

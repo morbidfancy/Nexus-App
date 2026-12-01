@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/app_config.dart';
 import '../../domain/catalog.dart';
+import '../../domain/connectivity.dart';
 import '../../domain/dashboard.dart';
 import '../../domain/freshness.dart';
 import '../../domain/service_instance.dart';
@@ -98,6 +99,35 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       appBar: AppBar(
         title: Text(config.value?.dashboard.active.name ?? 'Dashboard'),
         actions: [
+          if (config.value case final value?)
+            PopupMenuButton<String>(
+              tooltip: 'Switch profile',
+              initialValue: value.profiles.activeId,
+              onSelected: (id) async {
+                if (id == '__edit') {
+                  unawaited(context.push('/profiles'));
+                  return;
+                }
+                await ref.read(configProvider.notifier).setActiveProfile(id);
+                unawaited(_checkAll());
+              },
+              itemBuilder: (_) => [
+                for (final p in value.profiles.profiles)
+                  PopupMenuItem(value: p.id, child: Text(p.name)),
+                const PopupMenuDivider(),
+                const PopupMenuItem(
+                  value: '__edit',
+                  child: Text('Edit profiles…'),
+                ),
+              ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Chip(
+                  avatar: const Icon(Icons.swap_horiz, size: 16),
+                  label: Text(value.profiles.active.name),
+                ),
+              ),
+            ),
           IconButton(
             tooltip: 'Command Center',
             icon: const Icon(Icons.search),
@@ -124,7 +154,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       body: switch (config) {
         AsyncData(:final value) => RefreshIndicator(
           onRefresh: _checkAll,
-          child: _Body(value),
+          child: _Body(
+            value.copyWith(
+              instances: value.instances
+                  .where(
+                    (i) =>
+                        !value.profiles.active.hiddenInstanceIds.contains(i.id),
+                  )
+                  .toList(),
+            ),
+          ),
         ),
         AsyncError(:final error) => Center(
           child: Padding(
@@ -282,16 +321,22 @@ class _HealthBody extends ConsumerWidget {
     final registry = ref.watch(registryProvider);
     final interval = config.dashboard.active.refreshInterval;
 
+    // The address each service uses under the active profile.
     final routes = [
       for (final i in config.instances)
-        if (resolver.resolve(
+        if (chooseEndpoint(
               i,
-              config.url,
-              const TraefikRoute(),
-              integration: registry.lookup(i.integrationSlug),
+              profileCandidates(
+                i,
+                config.url,
+                config.profiles.active,
+                integration: registry.lookup(i.integrationSlug),
+                resolver: resolver,
+              ),
+              checks,
             )
-            case final ResolvedUrl url)
-          url.uri,
+            case final choice?)
+          choice.url.uri,
     ];
     final summary = HealthSummary.of(routes.map((u) => checks[u]?.result));
     final records = [for (final u in routes) ?checks[u]];
@@ -425,19 +470,23 @@ class _InstanceTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(configProvider).requireValue.url;
+    final config = ref.watch(configProvider).requireValue;
     final integration = ref
         .watch(registryProvider)
         .lookup(instance.integrationSlug);
-    final resolution = ref
-        .watch(resolverProvider)
-        .resolve(
-          instance,
-          settings,
-          const TraefikRoute(),
-          integration: integration,
-        );
     final checks = ref.watch(healthChecksProvider);
+    final choice = chooseEndpoint(
+      instance,
+      profileCandidates(
+        instance,
+        config.url,
+        config.profiles.active,
+        integration: integration,
+        resolver: ref.watch(resolverProvider),
+      ),
+      checks,
+    );
+    final muted = Theme.of(context).textTheme.bodySmall;
     return ListTile(
       dense: true,
       contentPadding: EdgeInsets.zero,
@@ -454,24 +503,28 @@ class _InstanceTile extends ConsumerWidget {
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          switch (resolution) {
-            ResolvedUrl(:final uri) => Text(
-              uri.toString(),
-              overflow: TextOverflow.ellipsis,
+          if (choice == null)
+            Text(
+              'No address allowed in the ${config.profiles.active.name} profile',
+            )
+          else
+            Text(choice.url.uri.toString(), overflow: TextOverflow.ellipsis),
+          if (choice != null && (choice.isFallback || choice.usesPublicRoute))
+            Text(
+              [
+                if (choice.isFallback) 'fallback address',
+                if (choice.usesPublicRoute) 'public route',
+              ].join(' · '),
+              style: muted?.copyWith(color: Colors.amber.shade700),
             ),
-            NotResolvable(:final reason) => Text(reason),
-          },
           if (ref.watch(integrationReportsProvider)[instance.id]?.report
               case final report?)
             _ReportSummary(report),
         ],
       ),
-      trailing: switch (resolution) {
-        final ResolvedUrl url => UrlStateChip(
-          urlState(url, checks[url.uri]?.result),
-        ),
-        NotResolvable() => null,
-      },
+      trailing: choice == null
+          ? null
+          : UrlStateChip(urlState(choice.url, checks[choice.url.uri]?.result)),
       onTap: () => unawaited(context.push('/instance/${instance.id}')),
     );
   }

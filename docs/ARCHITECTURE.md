@@ -1,6 +1,6 @@
 # Nexus Pulse — Architecture
 
-Describes what is **implemented** (milestones M0–M5). Planned work is in
+Describes what is **implemented** (milestones M0–M6). Planned work is in
 [ROADMAP.md](ROADMAP.md).
 
 ## Layers
@@ -275,3 +275,45 @@ phone (Nexus Pulse) --Tailscale, GET + Bearer token--> agent on Nexus
   or the error kind). "Check all" runs the unauthenticated checks first, then
   every adapter whose required credentials are stored.
 - Removing a service deletes its stored credentials.
+
+## Profiles and connectivity (M6)
+
+- `lib/domain/profile.dart`: `NexusProfile` (name, connectivity order, hidden
+  services, dashboard layout, notification preference) and `ProfilePrefs`,
+  persisted under `profiles` in the config.
+- `lib/domain/connectivity.dart`:
+  - `profileCandidates` resolves an instance's addresses in profile order,
+    using only the listed connectivities.
+  - `chooseEndpoint` picks the first address whose last check answered, or the
+    first address if none has been checked. It flags fallbacks and use of the
+    public route while private endpoints exist.
+  - `connectivityStats` gives reachability and median latency per network.
+- **Check all** tries each service's candidates in order and stops at the
+  first answer. **Integrations** use the profile's private networks in order,
+  and the route only if the profile lists it. A **monitoring agent** on a
+  network the profile excludes is not contacted.
+- **Screens.** The profile switcher sits in the dashboard app bar. `/profiles`
+  edits profiles. `/connectivity` shows per-network reachability and latency,
+  each service's chosen address and each agent's state.
+- **Visibility.** Hidden services are left off the dashboard only. They stay
+  in the catalog and Command Center.
+
+## Pairing and multiple hosts (M6)
+
+- **Shared format.** `packages/pulse_metrics/lib/src/pairing.dart` defines
+  `PairingLink`
+  (`nexuspulse://pair?u=…&c=…&h=…&n=…&e=…`), `Scope` and `PairingResult`.
+- **Agent registry.** `agent/lib/src/devices.dart` (`DeviceRegistry`) holds
+  the host identity, devices and pending codes in `state.json`, written
+  atomically and reloaded when the CLI changes it.
+- **Agent CLI.** `agent/bin`: `serve`, `pair`, `devices`, `revoke`. `pair`
+  prints the QR code with Unicode blocks; the printed code was confirmed to
+  decode back to the link.
+- **App pairing.** `lib/core/monitoring/pairing_client.dart` and
+  `lib/features/settings/pairing.dart`: scan with the camera
+  (`mobile_scanner`) or paste the link, confirm the fingerprint, then the app
+  checks identity, redeems the code and stores the token in secure storage.
+- **Pinning and removal.** `HostMetrics` refuses snapshots whose `hostId`
+  differs from the pinned one. Removing a paired host calls self-revoke.
+- **Multiple hosts.** Every host widget shows a section per host when several
+  are configured.

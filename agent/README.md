@@ -28,10 +28,13 @@ reason.
 | Method and path | Auth | Response |
 |---|---|---|
 | `GET /v1/health` | none | `{"status":"ok","agentVersion":…,"schema":1}`; no host data |
-| `GET /v1/snapshot` | `Authorization: Bearer <token>` | Latest snapshot (gzip when requested), `Cache-Control: no-store` |
+| `GET /v1/snapshot` | `Authorization: Bearer <token>` with the `metrics` scope | Latest snapshot (gzip when requested), `Cache-Control: no-store`. Containers are replaced by "not permitted" unless the token has the `containers` scope |
+| `POST /v1/pair` | single-use code in the body | Exchanges an enrollment code for a device token (pairing only) |
+| `POST /v1/devices/self/revoke` | device token | The device revokes its own token |
 
-- Only GET and HEAD are accepted; anything else returns 405. There are no write
-  endpoints.
+- Only GET and HEAD are accepted, plus the two pairing POSTs above; anything
+  else returns 405. The POSTs change only the agent's own device list, never
+  the host.
 - A wrong or missing token returns 401. After 10 failures in a minute from one
   address, that address gets 429 for a minute.
 - Before the first collection, `/v1/snapshot` returns 503.
@@ -42,7 +45,9 @@ reason.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `NEXUS_AGENT_TOKEN` or `NEXUS_AGENT_TOKEN_FILE` | required | Bearer token, at least 32 characters. Prefer the file (Docker secret or Infisical injection) |
+| `NEXUS_AGENT_TOKEN` or `NEXUS_AGENT_TOKEN_FILE` | optional with pairing | Static operator token (all scopes), at least 32 characters. Required if pairing is off |
+| `NEXUS_AGENT_STATE_DIR` | off | Writable directory for the host identity and paired devices. Enables pairing |
+| `NEXUS_AGENT_PAIR_URL` | `http://BIND:PORT` | Address written into pairing QR codes (what the phone should use) |
 | `NEXUS_AGENT_BIND` | `127.0.0.1` | Address to listen on. Use the host's Tailscale IP. `0.0.0.0` or `::` is refused unless `NEXUS_AGENT_ALLOW_ALL_INTERFACES=true` |
 | `NEXUS_AGENT_PORT` | `9465` | |
 | `NEXUS_AGENT_INTERVAL_SECONDS` | `10` | 2 to 300 |
@@ -62,6 +67,33 @@ Generate a token, for example:
 ```bash
 openssl rand -base64 48
 ```
+
+## Pairing devices
+
+Pairing gives each phone its own revocable token with chosen permissions.
+
+1. On the host, approve a new device (this prints a QR code):
+
+   ```bash
+   nexus-pulse-agent pair --name "Pixel" --scopes metrics,containers
+   ```
+
+   In Docker: `docker exec -it <container> nexus-pulse-agent pair --name "Pixel"`.
+2. In the app: Settings → Monitoring → **Pair with QR code** (or **Paste link**).
+   Check that the fingerprint shown matches the one printed on the host.
+3. The app checks the host identity on `/v1/health` before sending the code,
+   then pins it: readings from a different host are refused.
+
+- Codes are single-use and expire after 10 minutes (`--ttl-minutes`, 1-60).
+- Scopes: `metrics` (always granted) and `containers`.
+- `nexus-pulse-agent devices` lists paired devices; `nexus-pulse-agent revoke
+  DEVICE_ID` revokes one. The running agent notices changes to the state file
+  immediately. Removing a host in the app also asks the agent to revoke it.
+- The state file stores the host identity and SHA-256 hashes of tokens and
+  codes, never the tokens themselves.
+- The identity check detects a different or replaced host at the same address.
+  It is not a cryptographic proof: transport security comes from Tailscale or
+  the private network.
 
 ## Security model
 

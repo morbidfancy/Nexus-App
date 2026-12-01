@@ -16,6 +16,8 @@ services:
       NEXUS_AGENT_BIND: ${NEXUS_AGENT_BIND:?Set the host's Tailscale IP}
       NEXUS_AGENT_PORT: "9465"
       NEXUS_AGENT_TOKEN_FILE: /run/secrets/nexus_pulse_agent_token
+      # Pairing: host identity and paired devices (hashes only).
+      NEXUS_AGENT_STATE_DIR: /var/lib/nexus-pulse-agent
       NEXUS_AGENT_PROC_ROOT: /host/proc
       NEXUS_AGENT_SYS_ROOT: /host/sys
       NEXUS_AGENT_HOST_ROOT: /hostfs
@@ -27,6 +29,8 @@ services:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
       - /:/hostfs:ro,rslave
+      # Writable by uid 65534 (chown 65534:65534 on the host).
+      - ./state:/var/lib/nexus-pulse-agent
     # No Docker socket in the agent.
 
 secrets:

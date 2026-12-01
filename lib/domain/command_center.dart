@@ -3,8 +3,10 @@ import 'package:pulse_metrics/pulse_metrics.dart';
 import '../core/format.dart';
 import '../core/health/health_result.dart';
 import 'catalog.dart';
+import 'connectivity.dart';
 import 'freshness.dart';
 import 'integration.dart';
+import 'profile.dart';
 import 'service_instance.dart';
 import 'url_resolver.dart';
 import 'url_settings.dart';
@@ -76,6 +78,7 @@ class CommandContext {
     required this.checks,
     required this.now,
     this.resolver = const UrlResolver(),
+    this.profile,
   });
 
   final List<ServiceInstance> instances;
@@ -86,6 +89,9 @@ class CommandContext {
   final DateTime now;
   final UrlResolver resolver;
 
+  /// Active profile; decides which address "Open" uses.
+  final NexusProfile? profile;
+
   IntegrationDefinition? integrationOf(ServiceInstance i) {
     for (final d in integrations) {
       if (d.slug == i.integrationSlug) return d;
@@ -93,15 +99,33 @@ class CommandContext {
     return null;
   }
 
-  ResolvedUrl? routeOf(ServiceInstance i) => switch (resolver.resolve(
-    i,
-    settings,
-    const TraefikRoute(),
-    integration: integrationOf(i),
-  )) {
-    final ResolvedUrl url => url,
-    NotResolvable() => null,
-  };
+  /// The address to use for [i]: the active profile's choice when a profile
+  /// is given, otherwise the Traefik route.
+  ResolvedUrl? routeOf(ServiceInstance i) {
+    final p = profile;
+    if (p != null) {
+      return chooseEndpoint(
+        i,
+        profileCandidates(
+          i,
+          settings,
+          p,
+          integration: integrationOf(i),
+          resolver: resolver,
+        ),
+        checks,
+      )?.url;
+    }
+    return switch (resolver.resolve(
+      i,
+      settings,
+      const TraefikRoute(),
+      integration: integrationOf(i),
+    )) {
+      final ResolvedUrl url => url,
+      NotResolvable() => null,
+    };
+  }
 
   HealthResult? lastResult(ServiceInstance i) {
     final route = routeOf(i);

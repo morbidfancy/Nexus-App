@@ -56,6 +56,7 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
         checks: ref.watch(healthChecksProvider),
         now: ref.watch(clockProvider)(),
         resolver: ref.watch(resolverProvider),
+        profile: config.profiles.active,
       ),
     );
   }

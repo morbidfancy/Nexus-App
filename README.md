@@ -4,10 +4,10 @@ The centralized Android control center for **Nexus**, a self-hosted homelab
 ecosystem: monitoring, service catalog and launching, connectivity, container
 status and diagnostics. Built with **Flutter** for Android.
 
-> **Status: milestones M0–M5 complete** (Flutter project, read-only network
+> **Status: milestones M0–M6 complete** (Flutter project, read-only network
 > core, service model, central URL resolver, profile import, catalog features,
 > configurable dashboard, Command Center, host monitoring agent, container
-> monitoring, read-only integrations). The agent is not deployed on Nexus, and
+> monitoring, read-only integrations, connectivity profiles, QR pairing). The agent is not deployed on Nexus, and
 > no integration has been verified against the live deployment. Most of
 > [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) is still **planned, not built**:
 > see [Implemented vs planned](#implemented-vs-planned) and
@@ -54,7 +54,9 @@ GET and HEAD, and it never changes infrastructure.
 | Container monitoring through a restricted Docker API proxy: counts, health, CPU, memory; read-only list | ✅ M5 (not deployed) |
 | Read-only integration adapters: arr apps, Seerr, Jellyfin, Authentik, Infisical, Autobrr, Traefik, Beszel | ✅ M5 (unverified against Nexus) |
 | Dockhand, QUI and other API integrations | 🗓 After their APIs are verified |
-| Connectivity fallback, latency, multi-host pairing, profiles | 🗓 M6 |
+| Profiles (Home, Remote, custom): connectivity order, hidden services, layout, notification preference | ✅ M6 |
+| Controlled fallback between allowed addresses, latency, connectivity status screen | ✅ M6 |
+| QR pairing with single-use expiring codes, per-device scoped tokens, host identity pinning, revocation; multiple hosts on the dashboard | ✅ M6 (agent not deployed) |
 | Alerts, diagnostics, timeline, backups, history charts | 🗓 M7 |
 | Home-screen widgets and advanced features | 🗓 M8 |
 | App lock, credentials UI, Authentik SSO for the app | 🗓 not yet scheduled |

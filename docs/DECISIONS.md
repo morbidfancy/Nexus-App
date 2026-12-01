@@ -143,3 +143,39 @@ container-management credentials are separate.
   A redirect to Authentik is reported as "behind single sign-on".
 - The only non-GET request is Beszel's sign-in, allowlisted for that adapter
   alone.
+
+## D12 — Device pairing
+
+**Status: accepted (M6).**
+
+- **Explicit approval on the host.** The operator runs `nexus-pulse-agent pair`
+  on the host; that is the approval. There is no automatic enrollment.
+- **Pairing codes.** The QR code holds a single-use code that expires after 10
+  minutes by default, plus the agent address and the host identity.
+- **Check before sending.** The phone confirms the identity on `/v1/health`
+  before sending the code, and again in the answer.
+- **Per-device tokens.** Each phone gets its own token with scopes (`metrics`,
+  optionally `containers`). The agent stores only SHA-256 hashes of tokens and
+  codes.
+- **Identity pinning.** The app pins the host identity and refuses readings
+  from any other host.
+- **Revocation.** Devices can be revoked on the host (`revoke`) or by the phone
+  itself (removing the host).
+- **Limitation.** The identity is a random identifier, not a cryptographic
+  signature. Transport security relies on Tailscale or the private network.
+- **The only writes.** The two pairing POSTs are the agent's only non-GET
+  endpoints. They change its own device list, never the host.
+
+## D13 — Profiles and fallback
+
+**Status: accepted (M6).**
+
+- **Order.** A profile lists the connectivities to use, in order. Checks,
+  "Open", integrations and monitoring agents only use what the active profile
+  lists.
+- **Defaults.** "Home": LAN, Tailscale, WireGuard, direct, then the Traefik
+  route. "Remote": private networks only, never the public route.
+- **Fallback.** Within a profile, fallback is controlled: addresses are tried
+  in order and the first that answers is used. A fallback, or use of the public
+  route while private endpoints exist, is shown on the dashboard.
+- **Credentials.** Profiles never hold or change credentials or pairings.
