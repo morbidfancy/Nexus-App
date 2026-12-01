@@ -39,7 +39,7 @@ jobs:
         run: flutter test
 
   build-android:
-    name: build Android (debug)
+    name: build Android APK
     needs: analyze-test
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -57,8 +57,18 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Build debug APK
-        run: flutter build apk --debug
+      - name: Build release APK
+        run: flutter build apk --release
+
+      # For manual testing only: signed with a throwaway debug key generated
+      # on the CI runner, so each build has a different signature.
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-pulse-apk-${{ github.sha }}
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 14
+          if-no-files-found: error
 
   agent:
     name: agent and shared package
