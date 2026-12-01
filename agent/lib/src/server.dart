@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:pulse_metrics/pulse_metrics.dart';
 
+import 'alerts_service.dart';
 import 'devices.dart';
 import 'version.dart';
 
@@ -58,6 +59,7 @@ class AgentHandler {
   AgentHandler({
     required this.latest,
     this.history,
+    this.alerts,
     this.token,
     this.devices,
     DateTime Function()? clock,
@@ -77,6 +79,9 @@ class AgentHandler {
   /// Recent history for a window; null when history is not kept.
   final HostHistory Function(Duration window)? history;
 
+  /// Alert rules and state; null when alerts are not evaluated.
+  final AlertService? alerts;
+
   /// Windows `GET /v1/history?window=` accepts.
   static const historyWindows = {
     '1h': Duration(hours: 1),
@@ -93,7 +98,14 @@ class AgentHandler {
     'x-content-type-options': 'nosniff',
   };
 
-  static const _postPaths = {'/v1/pair', '/v1/devices/self/revoke'};
+  static const _postPaths = {
+    '/v1/pair',
+    '/v1/devices/self/revoke',
+    '/v1/alerts/test',
+  };
+
+  /// The only PUT: replacing the agent's own alert rules.
+  static const _putPaths = {'/v1/alerts/rules'};
 
   Future<AgentResponse> handle({
     required String method,
@@ -106,13 +118,15 @@ class AgentHandler {
     final m = method.toUpperCase();
     final isRead = m == 'GET' || m == 'HEAD';
     final isAllowedPost = m == 'POST' && _postPaths.contains(path);
-    if (!isRead && !isAllowedPost) {
+    final isAllowedPut = m == 'PUT' && _putPaths.contains(path);
+    if (!isRead && !isAllowedPost && !isAllowedPut) {
       return const AgentResponse(
         405,
-        {'error': 'Only GET and HEAD, plus pairing, are allowed'},
+        {'error': 'Only GET and HEAD, plus pairing and alert settings'},
         headers: {..._jsonHeaders, 'allow': 'GET, HEAD'},
       );
     }
+    if (isAllowedPut) return _putRules(authorization, clientAddress, body);
     switch ((m == 'POST', path)) {
       case (false, '/v1/health'):
         return AgentResponse(200, {
@@ -130,6 +144,10 @@ class AgentHandler {
         return _pair(body, clientAddress);
       case (true, '/v1/devices/self/revoke'):
         return _revokeSelf(authorization, clientAddress);
+      case (false, '/v1/alerts'):
+        return _alerts(authorization, clientAddress);
+      case (true, '/v1/alerts/test'):
+        return _testAlert(authorization, clientAddress);
       default:
         return const AgentResponse(404, {
           'error': 'Not found',
@@ -166,6 +184,64 @@ class AgentHandler {
       ).toJson((v) => v);
     }
     return AgentResponse(200, json, headers: _jsonHeaders);
+  }
+
+  /// Authenticates and checks [scope]: the caller, or the response to send.
+  Future<Object> _authorize(String? auth, String client, Scope scope) async {
+    if (_lockedOut(client)) return _tooMany;
+    final caller = await _authenticate(auth);
+    if (caller == null) {
+      _recordFailure(client);
+      return _unauthorized;
+    }
+    _failures.remove(client);
+    if (!caller.scopes.contains(scope)) {
+      return AgentResponse(403, {
+        'error': 'This device does not have the ${scope.name} permission',
+      }, headers: _jsonHeaders);
+    }
+    return caller;
+  }
+
+  static const _noAlerts = AgentResponse(404, {
+    'error': 'Alerts are not evaluated by this agent',
+  }, headers: _jsonHeaders);
+
+  Future<AgentResponse> _alerts(String? auth, String client) async {
+    final ok = await _authorize(auth, client, Scope.metrics);
+    if (ok is AgentResponse) return ok;
+    final service = alerts;
+    if (service == null) return _noAlerts;
+    return AgentResponse(200, service.report().toJson(), headers: _jsonHeaders);
+  }
+
+  Future<AgentResponse> _putRules(
+    String? auth,
+    String client,
+    String? body,
+  ) async {
+    final ok = await _authorize(auth, client, Scope.alerts);
+    if (ok is AgentResponse) return ok;
+    final service = alerts;
+    if (service == null) return _noAlerts;
+    final error = await service.setRules(body);
+    if (error != null) {
+      return AgentResponse(400, {'error': error}, headers: _jsonHeaders);
+    }
+    return AgentResponse(200, service.report().toJson(), headers: _jsonHeaders);
+  }
+
+  Future<AgentResponse> _testAlert(String? auth, String client) async {
+    final ok = await _authorize(auth, client, Scope.alerts);
+    if (ok is AgentResponse) return ok;
+    final service = alerts;
+    if (service == null) return _noAlerts;
+    final host = latest()?.host.hostname.valueOrNull ?? 'host';
+    final error = await service.sendTest(host, _clock());
+    if (error != null) {
+      return AgentResponse(502, {'error': error}, headers: _jsonHeaders);
+    }
+    return const AgentResponse(200, {'sent': true}, headers: _jsonHeaders);
   }
 
   Future<AgentResponse> _history(

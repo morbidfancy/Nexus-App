@@ -22,6 +22,8 @@ class AgentConfig {
     required this.excludeInterfaces,
     this.dockerApi,
     this.containerInterval = const Duration(seconds: 30),
+    this.ntfyUrl,
+    this.ntfyToken,
   });
 
   final String bindAddress;
@@ -44,6 +46,13 @@ class AgentConfig {
   /// monitoring. A Unix socket is never accepted.
   final Uri? dockerApi;
   final Duration containerInterval;
+
+  /// ntfy topic URL alerts are posted to; null turns notifications off.
+  /// Not logged: on a public ntfy server the topic name is the secret.
+  final Uri? ntfyUrl;
+
+  /// Access token for a protected ntfy topic. Never logged.
+  final String? ntfyToken;
 
   static const minTokenLength = 32;
 
@@ -130,6 +139,28 @@ class AgentConfig {
         pairUrl.host.isEmpty) {
       throw ConfigError('NEXUS_AGENT_PAIR_URL must be an http(s) URL');
     }
+    final ntfyRaw = get('NTFY_URL');
+    Uri? ntfyUrl;
+    if (ntfyRaw != null) {
+      ntfyUrl = Uri.tryParse(ntfyRaw);
+      if (ntfyUrl == null ||
+          (ntfyUrl.scheme != 'http' && ntfyUrl.scheme != 'https') ||
+          ntfyUrl.host.isEmpty ||
+          ntfyUrl.pathSegments.where((p) => p.isNotEmpty).isEmpty) {
+        throw ConfigError(
+          'NEXUS_AGENT_NTFY_URL must be the http(s) URL of an ntfy topic, '
+          'for example https://ntfy.example.com/nexus-alerts',
+        );
+      }
+    }
+    var ntfyToken = get('NTFY_TOKEN');
+    final ntfyTokenFile = get('NTFY_TOKEN_FILE');
+    if (ntfyToken == null && ntfyTokenFile != null) {
+      ntfyToken = (await readFile(ntfyTokenFile))?.trim();
+      if (ntfyToken == null || ntfyToken.isEmpty) {
+        throw ConfigError('Cannot read NEXUS_AGENT_NTFY_TOKEN_FILE');
+      }
+    }
     return AgentConfig(
       bindAddress: bind,
       port: port,
@@ -149,6 +180,8 @@ class AgentConfig {
       excludeInterfaces: exclude == null ? null : RegExp(exclude),
       dockerApi: dockerApi,
       containerInterval: Duration(seconds: containerSeconds),
+      ntfyUrl: ntfyUrl,
+      ntfyToken: ntfyToken,
     );
   }
 
@@ -159,5 +192,6 @@ class AgentConfig {
       'mounts: ${includeMounts.isEmpty ? 'auto' : includeMounts.join(',')}, '
       'containers: ${dockerApi == null ? 'off' : 'every ${containerInterval.inSeconds}s'}, '
       'pairing: ${stateDir == null ? 'off' : 'on'}, '
+      'alerts to ntfy: ${ntfyUrl == null ? 'off' : 'on'}, '
       'static token: ${token == null ? 'none' : '<redacted>'})';
 }

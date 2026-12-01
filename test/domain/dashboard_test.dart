@@ -10,11 +10,9 @@ void main() {
     expect(kinds.length, WidgetKind.values.length);
   });
 
-  test('widgets without a data source are marked unavailable', () {
+  test('every widget has a data source now', () {
     for (final k in WidgetKind.values) {
-      final noData = {DataSource.alerts}.contains(k.source);
-      expect(k.source.available, !noData, reason: k.name);
-      if (noData) expect(k.source.arrivesIn, isNotNull);
+      expect(k.source.available, isTrue, reason: k.name);
     }
   });
 

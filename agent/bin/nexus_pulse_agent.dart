@@ -10,7 +10,7 @@ nexus-pulse-agent [command]
 
 Commands:
   serve                      Run the agent (default).
-  pair --name NAME [--scopes metrics,containers] [--ttl-minutes 10] [--url URL]
+  pair --name NAME [--scopes metrics,containers,alerts] [--ttl-minutes 10] [--url URL]
                              Approve a new device: prints a single-use pairing
                              QR code. Requires NEXUS_AGENT_STATE_DIR.
   devices                    List paired devices.
@@ -174,6 +174,13 @@ Future<void> _serve(AgentConfig config) async {
     includeMounts: config.includeMounts,
     excludeInterfaces: config.excludeInterfaces,
   );
+  final alerts = AlertService(
+    stateDir: config.stateDir,
+    notify: config.ntfyUrl == null
+        ? null
+        : ntfyNotifier(config.ntfyUrl!, token: config.ntfyToken),
+  );
+  await alerts.load();
   HostSnapshot? latest;
   // A day of one-minute points, in memory only.
   final history = HistoryBuffer();
@@ -185,6 +192,7 @@ Future<void> _serve(AgentConfig config) async {
       final snapshot = await collector.collect();
       latest = snapshot;
       history.add(HistoryPoint.fromSnapshot(snapshot));
+      await alerts.onSnapshot(snapshot, DateTime.now().toUtc());
     } catch (e) {
       stderr.writeln('Collection failed: ${e.runtimeType}');
     } finally {
@@ -202,6 +210,7 @@ Future<void> _serve(AgentConfig config) async {
     devices: registry,
     latest: () => latest,
     history: (window) => history.query(window, DateTime.now().toUtc()),
+    alerts: alerts,
   );
   final server = await HttpServer.bind(config.bindAddress, config.port)
     ..autoCompress = true
@@ -221,7 +230,7 @@ Future<void> _serve(AgentConfig config) async {
 
   await for (final request in server) {
     String? body;
-    if (request.method.toUpperCase() == 'POST') {
+    if (const {'POST', 'PUT'}.contains(request.method.toUpperCase())) {
       body = await _readBody(request);
     }
     final response = await handler.handle(

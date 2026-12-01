@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pulse_metrics/pulse_metrics.dart';
 
 import '../../data/app_config.dart';
 import '../../domain/catalog.dart';
@@ -86,9 +87,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     if (ref.read(checkingProvider).isEmpty) {
       await ref.read(healthChecksProvider.notifier).checkAll();
     }
+    final alerts = ref.read(alertsProvider.notifier).refreshAll();
     // After the unauthenticated checks, so generated URLs are confirmed first.
     await ref.read(integrationReportsProvider.notifier).fetchAll();
     await hosts;
+    await alerts;
   }
 
   @override
@@ -285,6 +288,7 @@ class _WidgetCard extends ConsumerWidget {
                   empty: 'Services you open appear here.',
                 ),
                 WidgetKind.servicesByCategory => _ByCategory(config),
+                WidgetKind.activeAlerts => const _AlertsBody(),
                 _ => _UnavailableBody(kind.source),
               },
           ],
@@ -629,6 +633,76 @@ class _VpnBanner extends ConsumerWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Active alerts from every agent; tap to open the alerts screen.
+class _AlertsBody extends ConsumerWidget {
+  const _AlertsBody();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final config = ref.watch(configProvider).value;
+    final alerts = ref.watch(alertsProvider);
+    final theme = Theme.of(context);
+    final hosts = config?.hosts ?? const [];
+    final active = [
+      for (final h in hosts)
+        for (final a in alerts[h.id]?.report?.active ?? const <ActiveAlert>[])
+          (h.name, a),
+    ];
+    final unknown = hosts.where((h) => alerts[h.id]?.report == null).length;
+    return InkWell(
+      onTap: () => unawaited(context.push('/alerts')),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (hosts.isEmpty)
+            const Text('Pair a monitoring agent to receive alerts.')
+          else if (active.isEmpty)
+            Row(
+              children: [
+                const Icon(Icons.check_circle_outline, size: 18),
+                const SizedBox(width: 8),
+                Text(
+                  unknown == hosts.length
+                      ? 'No alert data yet'
+                      : 'No active alerts',
+                ),
+              ],
+            ),
+          for (final (host, a) in active.take(5))
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.warning_amber,
+                    size: 18,
+                    color: theme.colorScheme.error,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      hosts.length > 1 ? '$host: ${a.title}' : a.title,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (active.length > 5)
+            Text(
+              '${active.length - 5} more',
+              style: TextStyle(color: theme.hintColor),
+            ),
+          if (unknown > 0 && unknown < hosts.length)
+            Text(
+              '$unknown host${unknown == 1 ? '' : 's'} not reporting alerts',
+              style: TextStyle(color: theme.hintColor),
+            ),
+        ],
       ),
     );
   }

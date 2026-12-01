@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../features/alerts/alerts_screen.dart';
 import '../features/catalog/catalog_screen.dart';
 import '../features/command/command_center_screen.dart';
 import '../features/connectivity/connectivity_screen.dart';
@@ -57,6 +58,7 @@ GoRouter createRouter() => GoRouter(
     ),
     GoRoute(path: '/command', builder: (_, _) => const CommandCenterScreen()),
     GoRoute(path: '/discover', builder: (_, _) => const DiscoverScreen()),
+    GoRoute(path: '/alerts', builder: (_, _) => const AlertsScreen()),
     GoRoute(path: '/profiles', builder: (_, _) => const ProfilesScreen()),
     GoRoute(path: '/timeline', builder: (_, _) => const TimelineScreen()),
     GoRoute(

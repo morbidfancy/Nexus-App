@@ -736,38 +736,47 @@ final discoveredServicesProvider = Provider<List<DiscoveredService>>((ref) {
   );
 });
 
+/// Address and token for talking to a monitored host's agent, applying the
+/// same rules as the snapshot: the active profile must allow the host's
+/// network, and nothing is sent while its identity does not match.
+/// Throws an [AgentError].
+Future<(MonitoredHost, Uri, String)> _agentAccess(
+  Ref ref,
+  String hostId,
+) async {
+  final config = await ref.read(configProvider.future);
+  final host = config.hosts.where((h) => h.id == hostId).firstOrNull;
+  if (host == null) {
+    throw const AgentError(AgentErrorKind.badResponse, 'Unknown host');
+  }
+  if (!config.profiles.active.allowsKind(host.kind)) {
+    throw AgentError(
+      AgentErrorKind.notInProfile,
+      '${host.kind.label} is not used in the '
+      '${config.profiles.active.name} profile',
+    );
+  }
+  final error = ref.read(hostMetricsProvider)[hostId]?.error;
+  if (error?.kind == AgentErrorKind.identityMismatch) throw error!;
+  final token = await ref
+      .read(secretStoreProvider)
+      .read(host.id, MonitoredHost.tokenSecret);
+  final base = Uri.tryParse(host.url);
+  if (token == null || base == null || base.host.isEmpty) {
+    throw const AgentError(
+      AgentErrorKind.unauthorized,
+      'No token or address for this host',
+    );
+  }
+  return (host, base, token);
+}
+
 /// History of a monitored host for a window (`1h`, `6h` or `24h`).
-///
-/// Uses the same address, token and profile rules as the snapshot, and is
-/// not fetched while the host's identity does not match. Fails with an
-/// [AgentError].
+/// Fails with an [AgentError].
 final hostHistoryProvider = FutureProvider.autoDispose
     .family<HostHistory, (String, String)>((ref, args) async {
       final (hostId, window) = args;
-      final config = await ref.read(configProvider.future);
-      final host = config.hosts.where((h) => h.id == hostId).firstOrNull;
-      if (host == null) {
-        throw const AgentError(AgentErrorKind.badResponse, 'Unknown host');
-      }
-      if (!config.profiles.active.allowsKind(host.kind)) {
-        throw AgentError(
-          AgentErrorKind.notInProfile,
-          '${host.kind.label} is not used in the '
-          '${config.profiles.active.name} profile',
-        );
-      }
-      final error = ref.read(hostMetricsProvider)[hostId]?.error;
-      if (error?.kind == AgentErrorKind.identityMismatch) throw error!;
-      final token = await ref
-          .read(secretStoreProvider)
-          .read(host.id, MonitoredHost.tokenSecret);
-      final base = Uri.tryParse(host.url);
-      if (token == null || base == null || base.host.isEmpty) {
-        throw const AgentError(
-          AgentErrorKind.unauthorized,
-          'No token or address for this host',
-        );
-      }
+      final (_, base, token) = await _agentAccess(ref, hostId);
       final result = await fetchHistory(
         ref.read(httpClientProvider),
         base,
@@ -777,3 +786,96 @@ final hostHistoryProvider = FutureProvider.autoDispose
       if (result case final HostHistory history) return history;
       throw result as AgentError;
     });
+
+/// Alerts of one host as last fetched.
+class HostAlerts {
+  const HostAlerts({this.report, this.error, this.fetchedAt});
+  final AlertsReport? report;
+  final AgentError? error;
+  final DateTime? fetchedAt;
+}
+
+/// Alerts evaluated by each host's agent. The agent decides and notifies
+/// through ntfy; the app only reads them and, with the alerts permission,
+/// edits the rules.
+class AlertsController extends Notifier<Map<String, HostAlerts>> {
+  @override
+  Map<String, HostAlerts> build() => const {};
+
+  Future<void> refreshAll() async {
+    final config = await ref.read(configProvider.future);
+    await Future.wait(config.hosts.map((h) => refresh(h.id)));
+  }
+
+  Future<void> refresh(String hostId) async {
+    final previous = state[hostId];
+    Object result;
+    try {
+      final (_, base, token) = await _agentAccess(ref, hostId);
+      result = await fetchAlerts(ref.read(httpClientProvider), base, token);
+    } on AgentError catch (e) {
+      result = e;
+    }
+    state = {
+      ...state,
+      hostId: switch (result) {
+        final AlertsReport r => HostAlerts(
+          report: r,
+          fetchedAt: ref.read(clockProvider)(),
+        ),
+        // Keep the last report, marked with the error.
+        _ => HostAlerts(
+          report: previous?.report,
+          error: result as AgentError,
+          fetchedAt: previous?.fetchedAt,
+        ),
+      },
+    };
+  }
+
+  /// Saves rules on the agent. Returns an error message, or null.
+  Future<String?> saveRules(String hostId, AlertRules rules) async {
+    try {
+      final (_, base, token) = await _agentAccess(ref, hostId);
+      final result = await putAlertRules(
+        ref.read(rawHttpClientProvider),
+        base,
+        token,
+        rules,
+      );
+      if (result case final AgentError e) return e.message;
+      state = {
+        ...state,
+        hostId: HostAlerts(
+          report: result as AlertsReport,
+          fetchedAt: ref.read(clockProvider)(),
+        ),
+      };
+      return null;
+    } on AgentError catch (e) {
+      return e.message;
+    }
+  }
+
+  /// Asks the agent to send a test notification. Returns an error message,
+  /// or null.
+  Future<String?> sendTest(String hostId) async {
+    try {
+      final (_, base, token) = await _agentAccess(ref, hostId);
+      final error = await sendTestAlert(
+        ref.read(rawHttpClientProvider),
+        base,
+        token,
+      );
+      await refresh(hostId);
+      return error?.message;
+    } on AgentError catch (e) {
+      return e.message;
+    }
+  }
+}
+
+final alertsProvider =
+    NotifierProvider<AlertsController, Map<String, HostAlerts>>(
+      AlertsController.new,
+    );

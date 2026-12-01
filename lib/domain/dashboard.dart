@@ -32,8 +32,10 @@ enum DataSource {
   serviceChecks(available: true),
   hostMonitoring(available: true),
   containerMonitoring(available: true),
-  alerts(available: false, arrivesIn: 'M7 (alerts)');
+  alerts(available: true);
 
+  // Every source exists today; arrivesIn stays for sources added later.
+  // ignore: unused_element_parameter
   const DataSource({required this.available, this.arrivesIn});
   final bool available;
   final String? arrivesIn;

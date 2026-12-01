@@ -12,7 +12,11 @@ enum Scope {
   metrics,
 
   /// Container list and container resource usage.
-  containers;
+  containers,
+
+  /// Change the agent's alert rules and send a test notification. Reading
+  /// alerts only needs [metrics].
+  alerts;
 
   static Scope? fromName(Object? name) =>
       values.where((s) => s.name == name).firstOrNull;

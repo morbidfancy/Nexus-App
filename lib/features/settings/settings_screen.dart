@@ -309,6 +309,15 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
         ),
         ListTile(
           contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.notifications_outlined),
+          title: const Text('Alerts'),
+          subtitle: const Text(
+            'Evaluated by the agent, delivered through your ntfy topic',
+          ),
+          onTap: () => unawaited(context.push('/alerts')),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.history),
           title: const Text('Activity'),
           subtitle: const Text(
