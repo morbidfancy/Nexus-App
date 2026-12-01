@@ -5,6 +5,8 @@ analyzer:
     - build/**
     - android/**
     - prototype/**
+    - agent/**
+    - packages/**
   language:
     strict-casts: true
     strict-inference: true

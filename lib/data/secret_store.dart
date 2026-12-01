@@ -35,3 +35,20 @@ class SecureSecretStore implements SecretStore {
     }
   }
 }
+
+/// For tests and previews.
+class InMemorySecretStore implements SecretStore {
+  final data = <String, String>{};
+
+  @override
+  Future<String?> read(String instanceId, String name) async =>
+      data['$instanceId.$name'];
+
+  @override
+  Future<void> write(String instanceId, String name, String value) async =>
+      data['$instanceId.$name'] = value;
+
+  @override
+  Future<void> deleteAll(String instanceId) async =>
+      data.removeWhere((k, _) => k.startsWith('$instanceId.'));
+}

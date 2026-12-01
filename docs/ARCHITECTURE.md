@@ -1,6 +1,6 @@
 # Nexus Pulse — Architecture
 
-Describes what is **implemented** (milestones M0–M3). Planned work is in
+Describes what is **implemented** (milestones M0–M4). Planned work is in
 [ROADMAP.md](ROADMAP.md).
 
 ## Layers
@@ -174,8 +174,8 @@ Import **merges** and never overwrites:
   ones are appended hidden.
 - Compact widgets are laid out two per row; wide widgets take a full row.
 - Each widget kind declares its `DataSource`. Sources that do not exist yet
-  (host monitoring M4, container monitoring M5, alerts M7) render
-  **"Unavailable · arrives in …"** and never show a number.
+  (container monitoring M5, alerts M7) render **"Unavailable · arrives in …"**
+  and never show a number.
 - **Freshness** (`lib/domain/freshness.dart`): check results carry a timestamp.
   The infrastructure-health widget shows *Not checked yet*, *Live*, *Stale*
   (older than twice the refresh interval, or 10 minutes when manual) or
@@ -200,3 +200,41 @@ Import **merges** and never overwrites:
   check was unavailable.
 - Opened from the search button on each tab. Enter runs the top result; every
   result is a large touch target.
+
+## Host monitoring (M4)
+
+```
+phone (Nexus Pulse) --Tailscale, GET + Bearer token--> agent on Nexus
+                                                       reads /proc, /sys, df
+```
+
+- **Format:** `packages/pulse_metrics` defines `HostSnapshot`. Every metric is a
+  `Metric<T>`: `Measured`, `Unsupported` or `NotAvailable`, each with a reason.
+  Malformed values decode as `NotAvailable`, never as numbers. The snapshot has
+  a schema version; newer versions are refused with "update the app".
+- **Agent:** see [agent/README.md](../agent/README.md).
+- **App configuration:** Settings → Monitoring adds a `MonitoredHost` (name,
+  private network kind, agent URL). The token goes to secure storage only, and
+  "Test" checks the connection before saving.
+- **Client:** `fetchSnapshot` uses the read-only HTTP client, sends the token
+  only to the configured address (redirects are not followed), and maps every
+  failure to a typed error (unreachable, token rejected, starting, unexpected
+  response, update the app).
+- **State:** `HostMetrics` keeps the latest `HostState` per host. A failed
+  refresh keeps the last snapshot and records the error.
+- **Freshness:** *Live*; *Stale* (older than twice the refresh interval, loaded
+  from the device cache, or the agent's own snapshot is older than three of its
+  intervals); *Disconnected* (last attempt failed); *Not checked yet*.
+- **Offline cache:** the last snapshot per host is saved on the device and
+  shown (marked as cached and stale) on the next start until a live reading
+  arrives.
+- **Refresh:** host data is fetched when the dashboard opens and on resume,
+  then with service checks at the layout's refresh interval, in the foreground
+  only.
+- **Dashboard and details:** host availability, CPU, RAM and swap, storage and
+  network widgets show the first configured host; tapping opens
+  `/host/:id` with all metrics, per-interface details and the metrics not
+  collected yet. Multiple hosts on the dashboard arrive with M6.
+- **Command Center:** "storage", "CPU", "memory" and similar queries return
+  measured values from the latest reading, or say that no agent or reading
+  exists.

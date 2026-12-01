@@ -1,0 +1,31 @@
+# Example only. The deployment proposal for Nexus lives in a pull request to
+# the infrastructure repository. Values in ${...} come from Infisical.
+services:
+  nexus-pulse-agent:
+    image: ${NEXUS_PULSE_AGENT_IMAGE:?Set image@sha256 digest}
+    container_name: nexus-pulse-agent
+    restart: unless-stopped
+    # Host networking so the agent can bind to the host's Tailscale address
+    # and see host interfaces. It listens only on NEXUS_AGENT_BIND.
+    network_mode: host
+    pid: host
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      NEXUS_AGENT_BIND: ${NEXUS_AGENT_BIND:?Set the host's Tailscale IP}
+      NEXUS_AGENT_PORT: "9465"
+      NEXUS_AGENT_TOKEN_FILE: /run/secrets/nexus_pulse_agent_token
+      NEXUS_AGENT_PROC_ROOT: /host/proc
+      NEXUS_AGENT_SYS_ROOT: /host/sys
+      NEXUS_AGENT_HOST_ROOT: /hostfs
+    secrets: [nexus_pulse_agent_token]
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/hostfs:ro,rslave
+    # No Docker socket. Container monitoring is a separate, later component.
+
+secrets:
+  nexus_pulse_agent_token:
+    file: ${NEXUS_PULSE_AGENT_TOKEN_FILE:?Path to the token file}

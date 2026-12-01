@@ -9,6 +9,7 @@ import 'config_codec.dart';
 abstract interface class KeyValueStore {
   Future<String?> read(String key);
   Future<void> write(String key, String value);
+  Future<void> remove(String key);
 }
 
 class SharedPreferencesStore implements KeyValueStore {
@@ -20,6 +21,9 @@ class SharedPreferencesStore implements KeyValueStore {
 
   @override
   Future<void> write(String key, String value) => _prefs.setString(key, value);
+
+  @override
+  Future<void> remove(String key) => _prefs.remove(key);
 }
 
 class InMemoryStore implements KeyValueStore {
@@ -31,6 +35,9 @@ class InMemoryStore implements KeyValueStore {
 
   @override
   Future<void> write(String key, String value) async => data[key] = value;
+
+  @override
+  Future<void> remove(String key) async => data.remove(key);
 }
 
 /// Loads and saves [AppConfig]. Secrets never pass through here.

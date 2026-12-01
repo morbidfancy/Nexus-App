@@ -1,0 +1,8 @@
+**/.dart_tool/
+**/build/
+prototype/
+android/
+lib/
+test/
+.git/
+agent/nexus-pulse-agent

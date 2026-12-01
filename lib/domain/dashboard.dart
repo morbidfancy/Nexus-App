@@ -30,7 +30,7 @@ enum WidgetKind {
 enum DataSource {
   config(available: true),
   serviceChecks(available: true),
-  hostMonitoring(available: false, arrivesIn: 'M4 (monitoring agent)'),
+  hostMonitoring(available: true),
   containerMonitoring(available: false, arrivesIn: 'M5 (container monitoring)'),
   alerts(available: false, arrivesIn: 'M7 (alerts)');
 

@@ -1,4 +1,4 @@
-name: Flutter
+name: CI
 
 on:
   push:
@@ -59,3 +59,62 @@ jobs:
 
       - name: Build debug APK
         run: flutter build apk --debug
+
+  agent:
+    name: agent and shared package
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.1
+          channel: stable
+          cache: true
+
+      - name: Shared package
+        working-directory: packages/pulse_metrics
+        run: |
+          dart pub get
+          dart format --output=none --set-exit-if-changed lib test
+          dart analyze --fatal-infos
+          dart test
+
+      - name: Agent
+        working-directory: agent
+        run: |
+          dart pub get
+          dart format --output=none --set-exit-if-changed lib bin test
+          dart analyze --fatal-infos
+          dart test
+          dart compile exe bin/nexus_pulse_agent.dart -o nexus-pulse-agent
+
+  agent-image:
+    name: agent container image (build only, not pushed)
+    needs: agent
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -f agent/Dockerfile -t nexus-pulse-agent:ci .
+
+      - name: Refuses to start without a token
+        run: |
+          set +e
+          docker run --rm nexus-pulse-agent:ci
+          test $? -eq 2
+
+      - name: Serves health with a token
+        run: |
+          docker run -d --name agent --network host \
+            -e NEXUS_AGENT_TOKEN=ci-token-0123456789abcdef0123456789abcdef \
+            -e NEXUS_AGENT_PORT=19465 nexus-pulse-agent:ci
+          for i in $(seq 1 20); do
+            curl -fsS http://127.0.0.1:19465/v1/health && exit 0
+            sleep 1
+          done
+          docker logs agent
+          exit 1

@@ -1,0 +1,11 @@
+name: pulse_metrics
+description: Metrics format shared by the Nexus Pulse app and monitoring agent.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.26.0

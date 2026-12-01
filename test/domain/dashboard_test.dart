@@ -13,7 +13,6 @@ void main() {
   test('widgets without a data source are marked unavailable', () {
     for (final k in WidgetKind.values) {
       final noData = {
-        DataSource.hostMonitoring,
         DataSource.containerMonitoring,
         DataSource.alerts,
       }.contains(k.source);

@@ -4,9 +4,10 @@ The centralized Android control center for **Nexus**, a self-hosted homelab
 ecosystem: monitoring, service catalog and launching, connectivity, container
 status and diagnostics. Built with **Flutter** for Android.
 
-> **Status: milestones M0–M3 complete** (Flutter project, read-only network
+> **Status: milestones M0–M4 complete** (Flutter project, read-only network
 > core, service model, central URL resolver, profile import, catalog features,
-> configurable dashboard, Command Center). No host or container monitoring yet. Most of
+> configurable dashboard, Command Center, host monitoring agent). No container
+> monitoring yet. The agent is not deployed on Nexus. Most of
 > [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) is still **planned, not built**:
 > see [Implemented vs planned](#implemented-vs-planned) and
 > [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -27,6 +28,7 @@ GET and HEAD, and it never changes infrastructure.
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Audit, milestone plan and status |
 | [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) | Integration targets with candidate APIs and support levels, all **unverified** |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Architecture decisions, open questions and requirement conflicts |
+| [agent/README.md](agent/README.md) | Monitoring agent: metrics, API, configuration, security model |
 
 ## Implemented vs planned
 
@@ -46,7 +48,8 @@ GET and HEAD, and it never changes infrastructure.
 | Configurable dashboard: show/hide, reorder, compact/wide, multiple layouts, refresh interval | ✅ M3 |
 | Loading, live, stale, disconnected and unavailable states; monitoring widgets marked unavailable until their data exists | ✅ M3 |
 | Command Center: search and navigation (no operational commands) | ✅ M3 |
-| Monitoring agent, host metrics, offline cache | 🗓 M4 |
+| Read-only Linux monitoring agent (`agent/`) with token auth and private bind | ✅ M4 (not deployed) |
+| Host CPU, RAM, swap, storage, network, uptime, load, OS; host details screen; offline cache | ✅ M4 |
 | Dockhand, Authentik, Infisical, Traefik, Beszel, ARR, QUI, containers | 🗓 M5 |
 | Connectivity fallback, latency, multi-host pairing, profiles | 🗓 M6 |
 | Alerts, diagnostics, timeline, backups, history charts | 🗓 M7 |
@@ -86,6 +89,15 @@ flutter test
 ```bash
 flutter build apk --debug
 ```
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `lib/`, `test/`, `android/` | Flutter app |
+| `agent/` | Monitoring agent (Dart, compiled to one binary) |
+| `packages/pulse_metrics/` | Metrics format shared by app and agent |
+| `prototype/expo/` | Earlier Expo prototype, reference only |
 
 ## Prototype
 

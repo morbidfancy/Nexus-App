@@ -7,6 +7,12 @@ import '../core/net/read_only_client.dart';
 import '../data/app_config.dart';
 import '../data/config_repository.dart';
 import '../data/config_transfer.dart';
+import '../data/metrics_cache.dart';
+import '../data/secret_store.dart';
+import '../core/monitoring/agent_client.dart';
+import '../domain/host_status.dart';
+import '../domain/monitored_host.dart';
+import '../domain/slug.dart';
 import '../data/profile_import.dart';
 import '../domain/builtin_integrations.dart';
 import '../domain/dashboard.dart';
@@ -27,6 +33,15 @@ final registryProvider = Provider<IntegrationRegistry>(
 );
 
 final resolverProvider = Provider<UrlResolver>((ref) => const UrlResolver());
+
+/// Credentials. Backed by the Android Keystore in the app.
+final secretStoreProvider = Provider<SecretStore>((ref) => SecureSecretStore());
+
+/// Device cache of the last snapshot per host. Overridden in `main` with
+/// persistent storage; in-memory by default.
+final metricsCacheProvider = Provider<MetricsCache>(
+  (ref) => MetricsCache(InMemoryStore()),
+);
 
 /// Injectable clock for freshness calculations and tests.
 final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
@@ -107,6 +122,51 @@ class ConfigController extends AsyncNotifier<AppConfig> {
     final result = importConfig(source, await future);
     await _update((_) => result.config);
     return result;
+  }
+
+  /// Adds a monitored host. The token goes to secure storage only.
+  Future<MonitoredHost> addHost({
+    required String name,
+    required NetworkKind kind,
+    required String url,
+    required String token,
+  }) async {
+    final current = await future;
+    final base = normalizeSlug(name).isEmpty ? 'host' : normalizeSlug(name);
+    final ids = current.hosts.map((h) => h.id).toSet();
+    var id = base;
+    for (var n = 2; ids.contains(id); n++) {
+      id = '$base-$n';
+    }
+    final host = MonitoredHost(id: id, name: name.trim(), kind: kind, url: url);
+    await ref
+        .read(secretStoreProvider)
+        .write(id, MonitoredHost.tokenSecret, token);
+    await _update((c) => c.copyWith(hosts: [...c.hosts, host]));
+    return host;
+  }
+
+  /// Updates a host. Pass [token] only to replace the stored token.
+  Future<void> updateHost(MonitoredHost host, {String? token}) async {
+    if (token != null) {
+      await ref
+          .read(secretStoreProvider)
+          .write(host.id, MonitoredHost.tokenSecret, token);
+    }
+    await _update(
+      (c) => c.copyWith(
+        hosts: [for (final h in c.hosts) h.id == host.id ? host : h],
+      ),
+    );
+  }
+
+  /// Removes a host, its stored token and its cached metrics.
+  Future<void> removeHost(String id) async {
+    await ref.read(secretStoreProvider).deleteAll(id);
+    await ref.read(metricsCacheProvider).delete(id);
+    await _update(
+      (c) => c.copyWith(hosts: c.hosts.where((h) => h.id != id).toList()),
+    );
   }
 
   Future<void> setDashboard(DashboardPrefs prefs) =>
@@ -192,6 +252,81 @@ class HealthChecks extends Notifier<Map<Uri, CheckRecord>> {
       return result;
     } finally {
       checking.set(url.uri, active: false);
+    }
+  }
+}
+
+/// Latest known state of each monitored host, keyed by host id.
+final hostMetricsProvider =
+    NotifierProvider<HostMetrics, Map<String, HostState>>(HostMetrics.new);
+
+class HostMetrics extends Notifier<Map<String, HostState>> {
+  bool _cacheLoaded = false;
+
+  @override
+  Map<String, HostState> build() => const {};
+
+  void _set(String id, HostState s) => state = {...state, id: s};
+
+  /// Shows cached snapshots (marked as cached) before the first live fetch.
+  Future<void> loadCache() async {
+    if (_cacheLoaded) return;
+    _cacheLoaded = true;
+    final config = await ref.read(configProvider.future);
+    final cache = ref.read(metricsCacheProvider);
+    for (final h in config.hosts) {
+      if (state.containsKey(h.id)) continue;
+      final cached = await cache.load(h.id);
+      if (cached != null) {
+        _set(
+          h.id,
+          HostState(
+            snapshot: cached.snapshot,
+            fetchedAt: cached.fetchedAt,
+            fromCache: true,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> refreshAll() async {
+    final config = await ref.read(configProvider.future);
+    await Future.wait(config.hosts.map(refresh));
+  }
+
+  /// Fetches one host. On failure the last snapshot is kept and the error is
+  /// recorded, so the UI can show cached data as disconnected.
+  Future<void> refresh(MonitoredHost host) async {
+    final previous = state[host.id] ?? const HostState();
+    if (previous.loading) return;
+    _set(host.id, previous.copyWith(loading: true));
+    final token = await ref
+        .read(secretStoreProvider)
+        .read(host.id, MonitoredHost.tokenSecret);
+    final base = Uri.tryParse(host.url);
+    final AgentResult result;
+    if (token == null) {
+      result = const AgentError(
+        AgentErrorKind.unauthorized,
+        'No token saved for this host',
+      );
+    } else if (base == null || base.host.isEmpty) {
+      result = const AgentError(
+        AgentErrorKind.badResponse,
+        'Invalid agent URL',
+      );
+    } else {
+      result = await fetchSnapshot(ref.read(httpClientProvider), base, token);
+    }
+    final current = state[host.id] ?? previous;
+    switch (result) {
+      case AgentOk(:final snapshot):
+        final now = ref.read(clockProvider)().toUtc();
+        _set(host.id, HostState(snapshot: snapshot, fetchedAt: now));
+        await ref.read(metricsCacheProvider).save(host.id, snapshot, now);
+      case final AgentError error:
+        _set(host.id, current.copyWith(error: error, loading: false));
     }
   }
 }

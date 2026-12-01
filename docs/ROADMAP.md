@@ -5,7 +5,7 @@ in the format the addendum (§10) asks for.
 
 Legend: ✅ implemented · 🗓 planned · ⛔ blocked on a decision ([DECISIONS.md](DECISIONS.md))
 
-> **Status:** Flutter confirmed (D0) and milestones M0–M3 approved and
+> **Status:** Flutter confirmed (D0) and milestones M0–M4 approved and
 > complete. Sections 1–4 record the original audit of the Expo scaffold;
 > current status is in section 6.
 
@@ -151,7 +151,7 @@ reviewed by Codex before the next starts.
 | M1 — Data model and URL resolver | 1 | Integration registry, instance and endpoint model; versioned persistent settings with URL-preserving migration; central resolver with all §3.4 acceptance criteria as tests; URL states; profile import; catalog, instance and settings screens | ✅ Done (see [ARCHITECTURE.md](ARCHITECTURE.md)) |
 | M2 — Catalog | 1 | Search and filters, favorites, recently opened, custom categories, config export/import without secrets, duplicate detection, Check all | ✅ Done. Live discovery moved to M5 (needs integrations) |
 | M3 — Dashboard shell and Command Center | 1 | Widget framework (show/hide, reorder, compact/wide, multiple layouts, refresh intervals); loading, live, stale, disconnected, unavailable states; Command Center search and navigation | ✅ Done. Host, container and alert widgets are placeholders marked unavailable until M4, M5 and M7 |
-| M4 — Monitoring agent and host dashboard | 2 | Read-only Linux agent with a token, bound to Tailscale; host metrics model with explicit unavailable values; host widgets and details screen; offline cache | 🗓 |
+| M4 — Monitoring agent and host dashboard | 2 | Read-only Linux agent with a token, bound to Tailscale; host metrics model with explicit unavailable values; host widgets and details screen; offline cache | ✅ Done in code. Deployment proposed to the infrastructure repo; not deployed |
 | M5 — Integrations | 3 | Dockhand, Authentik, Infisical, Traefik, Beszel, ARR apps, QUI, container monitoring, each after verification | 🗓 |
 | M6 — Connectivity and multi-host | 4 | Endpoint priority and fail-closed fallback, latency, QR pairing, per-host permissions, profiles | 🗓 |
 | M7 — Operational intelligence | 5 | Alerts, diagnostics, timeline, backups, history charts | 🗓 |
@@ -159,7 +159,7 @@ reviewed by Codex before the next starts.
 
 ## 7. Recommended first milestone
 
-**Done:** M0–M3. **Next proposed:** M4 (monitoring agent and host dashboard), which needs approval and decisions D5 and the agent's deployment.
+**Done:** M0–M4. **Next proposed:** M5 (integrations and container monitoring), which needs approval. The agent still has to be deployed on Nexus by the owner.
 
 Original recommendation: **M0 followed by M1.** The URL resolver and the data model are dependencies of
 every later feature (catalog, dashboard, connectivity, monitoring), and the §3.4
@@ -171,4 +171,4 @@ tested logic from the Expo prototype. M1 then adds the instance/endpoint model
 and the resolver, with the acceptance criteria as unit tests and `flutter analyze`
 and `flutter test` results reported.
 
-**M4 awaits approval.**
+**M5 awaits approval.**

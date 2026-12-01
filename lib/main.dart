@@ -4,16 +4,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app/app.dart';
 import 'data/config_repository.dart';
+import 'data/metrics_cache.dart';
 import 'state/providers.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  final repository = ConfigRepository(
-    SharedPreferencesStore(SharedPreferencesAsync()),
-  );
+  final store = SharedPreferencesStore(SharedPreferencesAsync());
+  final repository = ConfigRepository(store);
   runApp(
     ProviderScope(
-      overrides: [configRepositoryProvider.overrideWithValue(repository)],
+      overrides: [
+        configRepositoryProvider.overrideWithValue(repository),
+        metricsCacheProvider.overrideWithValue(MetricsCache(store)),
+      ],
       child: const NexusPulseApp(),
     ),
   );

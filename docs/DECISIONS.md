@@ -83,9 +83,11 @@ DNS is recorded in its private profile.
 
 ## D5 — Monitoring data source
 
-**Status: proposed.** A dedicated read-only Nexus Pulse agent (addendum §7).
-Beszel becomes an optional integration in Phase 3 and possibly an interim
-source. See [ROADMAP.md §4](ROADMAP.md#4-dependency-and-integration-assessment).
+**Status: accepted.** A dedicated read-only agent, written in Dart in this
+repository (`agent/`), sharing its format with the app through
+`packages/pulse_metrics`. Beszel stays an optional integration for M5.
+Deployment on Nexus is proposed as a pull request to the infrastructure
+repository's `staging` branch and is the owner's decision. See [ROADMAP.md §4](ROADMAP.md#4-dependency-and-integration-assessment).
 
 ## D6 — Container data access
 
@@ -112,3 +114,12 @@ The §3.4 acceptance criteria are tested with `example.com`.
 routes that do not use the service slug (for example Immich under `photos`).
 Profiles therefore carry `subdomainOverrides`, applied after any
 instance-level subdomain and before the slug default.
+
+## D10 — Agent transport and auth
+
+**Status: accepted.** Plain HTTP over a private network (Tailscale encrypts the
+link) with a bearer token of at least 32 characters, stored on the phone in
+secure storage. The agent binds to localhost by default and refuses all
+interfaces without an explicit opt-in. The app never follows redirects from the
+agent, so the token is only sent to the configured address. Monitoring and
+container-management credentials are separate.

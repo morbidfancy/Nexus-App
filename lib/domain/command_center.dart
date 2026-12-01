@@ -1,3 +1,6 @@
+import 'package:pulse_metrics/pulse_metrics.dart';
+
+import '../core/format.dart';
 import '../core/health/health_result.dart';
 import 'catalog.dart';
 import 'freshness.dart';
@@ -50,8 +53,23 @@ class InfoResult extends CommandResult {
   const InfoResult(super.title, super.subtitle);
 }
 
+/// A monitored host as the Command Center sees it.
+class HostView {
+  const HostView({
+    required this.id,
+    required this.name,
+    required this.snapshot,
+    required this.freshness,
+  });
+  final String id;
+  final String name;
+  final HostSnapshot? snapshot;
+  final DataFreshness freshness;
+}
+
 class CommandContext {
   const CommandContext({
+    this.hosts = const [],
     required this.instances,
     required this.integrations,
     required this.settings,
@@ -61,6 +79,7 @@ class CommandContext {
   });
 
   final List<ServiceInstance> instances;
+  final List<HostView> hosts;
   final List<IntegrationDefinition> integrations;
   final UrlSettings settings;
   final Map<Uri, CheckRecord> checks;
@@ -140,15 +159,7 @@ List<CommandResult> searchCommands(String rawQuery, CommandContext ctx) {
   final results = <CommandResult>[];
 
   if (_unhealthyWords.hasMatch(query)) results.addAll(_unhealthy(ctx));
-  if (_hostWords.hasMatch(query)) {
-    results.add(
-      const InfoResult(
-        'Host metrics are not available yet',
-        'CPU, memory, storage and uptime arrive with the monitoring agent (M4). '
-            'Nothing is estimated in the meantime.',
-      ),
-    );
-  }
+  if (_hostWords.hasMatch(query)) results.addAll(_hostResults(query, ctx));
   if (_containerWords.hasMatch(query)) {
     results.add(
       const InfoResult(
@@ -216,6 +227,81 @@ List<CommandResult> searchCommands(String rawQuery, CommandContext ctx) {
   }
   return results.take(30).toList();
 }
+
+List<CommandResult> _hostResults(String query, CommandContext ctx) {
+  if (ctx.hosts.isEmpty) {
+    return const [
+      InfoResult(
+        'No monitoring agent configured',
+        'Add the Nexus Pulse agent in Settings → Monitoring to see CPU, '
+            'memory, storage and uptime.',
+      ),
+      NavigateResult('Settings', 'Add a monitoring agent', '/settings'),
+    ];
+  }
+  final wantsStorage = RegExp(r'\b(storage|disk|disks)\b').hasMatch(query);
+  final wantsCpu = RegExp(r'\b(cpu|load|temperature)\b').hasMatch(query);
+  final wantsMemory = RegExp(r'\b(ram|memory|swap)\b').hasMatch(query);
+  final all = !wantsStorage && !wantsCpu && !wantsMemory;
+  final out = <CommandResult>[];
+  for (final h in ctx.hosts) {
+    final s = h.snapshot;
+    if (s == null) {
+      out.add(
+        InfoResult(
+          '${h.name}: no reading yet',
+          'The agent has not answered yet. Nothing is estimated.',
+        ),
+      );
+    } else {
+      final parts = <String>[
+        if (wantsCpu || all) _cpuLine(s),
+        if (wantsMemory || all) _memoryLine(s),
+        if (wantsStorage || all) _storageLine(s),
+        if (all)
+          switch (s.host.uptimeSeconds) {
+            Measured(:final value) => 'Up ${formatUptime(value)}',
+            _ => 'Uptime unavailable',
+          },
+      ];
+      final age = h.freshness == DataFreshness.live
+          ? ''
+          : ' (${h.freshness.label.toLowerCase()})';
+      out.add(InfoResult('${h.name}$age', parts.join(' · ')));
+    }
+    out.add(
+      NavigateResult(
+        '${h.name} details',
+        'Full system information',
+        '/host/${h.id}',
+      ),
+    );
+  }
+  return out;
+}
+
+String _cpuLine(HostSnapshot s) => switch (s.cpu.utilizationPercent) {
+  Measured(:final value) => 'CPU ${formatPercent(value)}',
+  _ => 'CPU unavailable',
+};
+
+String _memoryLine(HostSnapshot s) => switch (s.memory.utilizationPercent) {
+  final double p => 'RAM ${formatPercent(p)}',
+  null => 'RAM unavailable',
+};
+
+String _storageLine(HostSnapshot s) => switch (s.storage) {
+  Measured(:final value) when value.isEmpty => 'No data filesystems',
+  Measured(:final value) =>
+    value
+        .map(
+          (m) =>
+              '${m.mountPoint} ${formatPercent(m.utilizationPercent)} used, '
+              '${formatBytes(m.availableBytes)} free',
+        )
+        .join('; '),
+  _ => 'Storage unavailable',
+};
 
 List<CommandResult> _unhealthy(CommandContext ctx) {
   final checked = ctx.instances.where((i) => ctx.lastResult(i) != null);

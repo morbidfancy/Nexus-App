@@ -1,5 +1,6 @@
 import '../core/net/url_validation.dart';
 import '../domain/dashboard.dart';
+import '../domain/monitored_host.dart';
 import '../domain/service_instance.dart';
 import '../domain/slug.dart';
 import '../domain/url_settings.dart';
@@ -23,6 +24,7 @@ Map<String, Object?> encodeConfig(AppConfig config) => {
   'schemaVersion': currentSchemaVersion,
   'url': config.url.toJson(),
   'instances': [for (final i in config.instances) i.toJson()],
+  'hosts': [for (final h in config.hosts) h.toJson()],
   'dashboard': config.dashboard.toJson(),
 };
 
@@ -50,6 +52,7 @@ AppConfig _decodeV1(Map<Object?, Object?> json) {
   return AppConfig(
     url: UrlSettings.fromJson(json['url']),
     instances: instances,
+    hosts: _decodeHosts(json['hosts']),
     dashboard: DashboardPrefs.fromJson(json['dashboard']),
   );
 }
@@ -94,4 +97,13 @@ AppConfig _migrateLegacy(Map<Object?, Object?> json) {
     );
   }
   return AppConfig(instances: instances);
+}
+
+List<MonitoredHost> _decodeHosts(Object? raw) {
+  if (raw is! List) return const [];
+  final seen = <String>{};
+  return [
+    for (final h in raw.map(MonitoredHost.fromJson))
+      if (h != null && seen.add(h.id)) h,
+  ];
 }

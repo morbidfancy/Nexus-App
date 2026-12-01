@@ -7,6 +7,8 @@ import 'package:nexus_pulse/domain/integration.dart';
 import 'package:nexus_pulse/domain/service_instance.dart';
 import 'package:nexus_pulse/domain/url_settings.dart';
 
+import '../support/fixtures.dart';
+
 final registry = IntegrationRegistry(builtinIntegrations);
 final now = DateTime.utc(2026, 11, 30, 12);
 
@@ -63,18 +65,56 @@ void main() {
   });
 
   test(
-    '"Check Nexus storage" says metrics are unavailable and shows no numbers',
+    '"Check Nexus storage" without an agent says so and links to settings',
     () {
       final r = searchCommands('Check Nexus storage', ctx());
-      final info = r.whereType<InfoResult>().first;
-      expect(info.title, contains('not available'));
-      expect(
-        RegExp(r'\d+\s*%|\d+\s*(GB|TB|MB)')
-            .hasMatch('${info.title} ${info.subtitle}'),
-        isFalse,
-      );
+      expect(r.first.title, 'No monitoring agent configured');
+      expect(r.whereType<NavigateResult>().first.route, '/settings');
+      final text = r.map((x) => '${x.title} ${x.subtitle}').join(' ');
+      expect(RegExp(r'\d+\s*%|\d+\s*(GB|TB|MB)').hasMatch(text), isFalse);
     },
   );
+
+  test('"Check Nexus storage" with an agent reports measured usage', () {
+    final c = CommandContext(
+      instances: const [],
+      integrations: registry.all,
+      settings: const UrlSettings(),
+      checks: const {},
+      now: now,
+      hosts: [
+        HostView(
+          id: 'nexus',
+          name: 'Nexus',
+          snapshot: sampleSnapshot(),
+          freshness: DataFreshness.live,
+        ),
+      ],
+    );
+    final r = searchCommands('Check Nexus storage', c);
+    expect(r.first.title, 'Nexus');
+    expect(r.first.subtitle, '/ 25% used, 750 GB free');
+    expect(r.whereType<NavigateResult>().first.route, '/host/nexus');
+  });
+
+  test('a host without a reading never gets invented numbers', () {
+    final c = CommandContext(
+      instances: const [],
+      integrations: registry.all,
+      settings: const UrlSettings(),
+      checks: const {},
+      now: now,
+      hosts: const [
+        HostView(
+          id: 'nexus',
+          name: 'Nexus',
+          snapshot: null,
+          freshness: DataFreshness.disconnected,
+        ),
+      ],
+    );
+    expect(searchCommands('cpu', c).first.title, 'Nexus: no reading yet');
+  });
 
   test('"Show stopped containers" says container status is not available', () {
     final r = searchCommands('Show stopped containers', ctx());

@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexus_pulse/data/app_config.dart';
 import 'package:nexus_pulse/data/config_transfer.dart';
+import 'package:nexus_pulse/domain/dashboard.dart';
+import 'package:nexus_pulse/domain/monitored_host.dart';
 import 'package:nexus_pulse/domain/service_instance.dart';
 import 'package:nexus_pulse/domain/url_settings.dart';
 
@@ -75,6 +77,26 @@ void main() {
     // Existing base domain is kept.
     expect(result.config.url.baseDomain, 'example.com');
     expect(result.settingsFilled, isEmpty);
+  });
+
+  test('import keeps the current dashboard layouts and hosts', () {
+    final current = AppConfig(
+      dashboard: DashboardPrefs.initial().duplicateActive('Travel'),
+      hosts: const [
+        MonitoredHost(
+          id: 'nexus',
+          name: 'Nexus',
+          kind: NetworkKind.tailscale,
+          url: 'http://100.64.0.5:9465',
+        ),
+      ],
+    );
+    final result = importConfig(
+      exportConfig(AppConfig(instances: [inst('radarr')])),
+      current,
+    );
+    expect(result.config.dashboard.active.name, 'Travel');
+    expect(result.config.hosts.single.id, 'nexus');
   });
 
   test('an id collision with a different service gets a new id', () {

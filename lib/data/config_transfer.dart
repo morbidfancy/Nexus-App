@@ -128,7 +128,9 @@ ImportResult importConfig(String source, AppConfig current) {
   }
 
   return ImportResult(
-    config: AppConfig(
+    // Start from the current config so dashboard layouts and monitored hosts
+    // are kept. Hosts are not imported: their tokens are never exported.
+    config: current.copyWith(
       url: cur.copyWith(
         baseDomain: cur.baseDomain ?? inc.baseDomain,
         subdomainOverrides: {...cur.subdomainOverrides, ...newOverrides},

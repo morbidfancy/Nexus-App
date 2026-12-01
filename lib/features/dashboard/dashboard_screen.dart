@@ -11,6 +11,7 @@ import '../../domain/freshness.dart';
 import '../../domain/service_instance.dart';
 import '../../domain/url_resolver.dart';
 import '../../state/providers.dart';
+import '../host/host_widgets.dart';
 import '../../ui/widgets.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
@@ -31,9 +32,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     super.initState();
     // Auto-refresh only while the app is in the foreground, to respect
     // Android background limits and battery.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => unawaited(_refreshHosts()),
+    );
     _lifecycle = AppLifecycleListener(
       onResume: () {
         _foreground = true;
+        unawaited(_refreshHosts());
         _schedule(_interval, runNow: _interval != null);
       },
       onPause: () {
@@ -41,6 +46,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         _timer?.cancel();
       },
     );
+  }
+
+  // Monitoring is core: load cached readings, then fetch once on open even
+  // when service checks are manual.
+  Future<void> _refreshHosts() async {
+    final metrics = ref.read(hostMetricsProvider.notifier);
+    await metrics.loadCache();
+    await metrics.refreshAll();
   }
 
   @override
@@ -59,8 +72,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }
 
   Future<void> _checkAll() async {
-    if (ref.read(checkingProvider).isNotEmpty) return;
-    await ref.read(healthChecksProvider.notifier).checkAll();
+    final hosts = ref.read(hostMetricsProvider.notifier).refreshAll();
+    if (ref.read(checkingProvider).isEmpty) {
+      await ref.read(healthChecksProvider.notifier).checkAll();
+    }
+    await hosts;
   }
 
   @override
@@ -199,6 +215,8 @@ class _WidgetCard extends ConsumerWidget {
             const SizedBox(height: 8),
             if (!kind.source.available)
               _UnavailableBody(kind.source)
+            else if (kind.source == DataSource.hostMonitoring)
+              HostWidgetBody(kind, config)
             else
               switch (kind) {
                 WidgetKind.infrastructureHealth => _HealthBody(config),

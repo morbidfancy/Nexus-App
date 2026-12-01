@@ -11,6 +11,7 @@ import '../../domain/slug.dart';
 import '../../domain/url_settings.dart';
 import '../../state/providers.dart';
 import '../../ui/widgets.dart';
+import 'monitoring_settings.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -275,6 +276,8 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
           for (final e in overrides.entries)
             ListTile(dense: true, title: Text(e.key), trailing: Text(e.value)),
         ],
+        const SizedBox(height: 24),
+        const MonitoringSettings(),
         const SizedBox(height: 24),
         Text('Backup', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),

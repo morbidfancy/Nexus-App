@@ -5,6 +5,7 @@ import '../features/catalog/catalog_screen.dart';
 import '../features/command/command_center_screen.dart';
 import '../features/dashboard/dashboard_edit_screen.dart';
 import '../features/dashboard/dashboard_screen.dart';
+import '../features/host/host_screen.dart';
 import '../features/instance/instance_screen.dart';
 import '../features/settings/settings_screen.dart';
 
@@ -48,6 +49,10 @@ GoRouter createRouter() => GoRouter(
       builder: (_, _) => const DashboardEditScreen(),
     ),
     GoRoute(path: '/command', builder: (_, _) => const CommandCenterScreen()),
+    GoRoute(
+      path: '/host/:id',
+      builder: (_, state) => HostScreen(id: state.pathParameters['id']!),
+    ),
     GoRoute(
       path: '/instance/:id',
       builder: (_, state) => InstanceScreen(id: state.pathParameters['id']!),

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/command_center.dart';
+import '../../domain/host_status.dart';
 import '../../state/providers.dart';
 import '../../ui/widgets.dart';
 
@@ -31,9 +32,24 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
   List<CommandResult> _results() {
     final config = ref.watch(configProvider).value;
     if (config == null) return const [];
+    final metrics = ref.watch(hostMetricsProvider);
+    final now = ref.watch(clockProvider)();
     return searchCommands(
       _query,
       CommandContext(
+        hosts: [
+          for (final h in config.hosts)
+            HostView(
+              id: h.id,
+              name: h.name,
+              snapshot: metrics[h.id]?.snapshot,
+              freshness: hostFreshness(
+                metrics[h.id] ?? const HostState(),
+                now: now,
+                refreshInterval: config.dashboard.active.refreshInterval,
+              ),
+            ),
+        ],
         instances: config.instances,
         integrations: ref.watch(registryProvider).all,
         settings: config.url,
@@ -62,7 +78,7 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
         );
       case NavigateResult(:final route):
         context.pop();
-        if (route == '/dashboard/edit') {
+        if (route == '/dashboard/edit' || route.startsWith('/host/')) {
           unawaited(context.push(route));
         } else {
           context.go(route);
