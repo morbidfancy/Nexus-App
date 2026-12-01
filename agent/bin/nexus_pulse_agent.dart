@@ -175,12 +175,16 @@ Future<void> _serve(AgentConfig config) async {
     excludeInterfaces: config.excludeInterfaces,
   );
   HostSnapshot? latest;
+  // A day of one-minute points, in memory only.
+  final history = HistoryBuffer();
   var collecting = false;
   Future<void> tick() async {
     if (collecting) return;
     collecting = true;
     try {
-      latest = await collector.collect();
+      final snapshot = await collector.collect();
+      latest = snapshot;
+      history.add(HistoryPoint.fromSnapshot(snapshot));
     } catch (e) {
       stderr.writeln('Collection failed: ${e.runtimeType}');
     } finally {
@@ -197,6 +201,7 @@ Future<void> _serve(AgentConfig config) async {
     token: config.token,
     devices: registry,
     latest: () => latest,
+    history: (window) => history.query(window, DateTime.now().toUtc()),
   );
   final server = await HttpServer.bind(config.bindAddress, config.port)
     ..autoCompress = true
@@ -224,6 +229,7 @@ Future<void> _serve(AgentConfig config) async {
       path: request.uri.path,
       authorization: request.headers.value(HttpHeaders.authorizationHeader),
       clientAddress: request.connectionInfo?.remoteAddress.address ?? '?',
+      query: request.uri.queryParameters,
       body: body,
     );
     // Log method, path and status only; never headers, bodies or tokens.

@@ -2,6 +2,7 @@
 library;
 
 export 'src/containers.dart';
+export 'src/history.dart';
 export 'src/metric.dart';
 export 'src/pairing.dart';
 export 'src/snapshot.dart';

@@ -142,6 +142,40 @@ void main() {
       expect(ok.headers['cache-control'], 'no-store');
     });
 
+    test('history needs the token and a known window', () async {
+      final buffer = HistoryBuffer();
+      buffer.add(HistoryPoint.fromSnapshot(snapshot()));
+      final windows = <Duration>[];
+      h = AgentHandler(
+        token: token,
+        latest: () => latest,
+        clock: () => now,
+        history: (w) {
+          windows.add(w);
+          return buffer.query(w, buffer.points.last.at);
+        },
+      );
+      Future<AgentResponse> history(String? window, {String? auth}) => h.handle(
+        method: 'GET',
+        path: '/v1/history',
+        authorization: auth,
+        clientAddress: '100.64.0.2',
+        query: {'window': ?window},
+      );
+      expect((await history('1h')).status, 401);
+      expect((await history('1y', auth: 'Bearer $token')).status, 400);
+      final ok = await history(null, auth: 'Bearer $token');
+      expect(ok.status, 200);
+      expect(HostHistory.fromJson(ok.body)!.points.length, 1);
+      await history('24h', auth: 'Bearer $token');
+      expect(windows, [const Duration(hours: 1), const Duration(hours: 24)]);
+    });
+
+    test('history is absent when not kept', () async {
+      final r = await get('/v1/history', auth: 'Bearer $token');
+      expect(r.status, 404);
+    });
+
     test('503 before the first sample', () async {
       latest = null;
       expect((await get('/v1/snapshot', auth: 'Bearer $token')).status, 503);

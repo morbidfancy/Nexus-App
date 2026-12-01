@@ -57,6 +57,7 @@ class DeviceCaller extends Caller {
 class AgentHandler {
   AgentHandler({
     required this.latest,
+    this.history,
     this.token,
     this.devices,
     DateTime Function()? clock,
@@ -72,6 +73,16 @@ class AgentHandler {
 
   /// Latest collected snapshot, or null before the first collection.
   final HostSnapshot? Function() latest;
+
+  /// Recent history for a window; null when history is not kept.
+  final HostHistory Function(Duration window)? history;
+
+  /// Windows `GET /v1/history?window=` accepts.
+  static const historyWindows = {
+    '1h': Duration(hours: 1),
+    '6h': Duration(hours: 6),
+    '24h': Duration(hours: 24),
+  };
   final DateTime Function() _clock;
   final int maxFailures;
   final Duration lockout;
@@ -89,6 +100,7 @@ class AgentHandler {
     required String path,
     required String? authorization,
     required String clientAddress,
+    Map<String, String> query = const {},
     String? body,
   }) async {
     final m = method.toUpperCase();
@@ -112,6 +124,8 @@ class AgentHandler {
         }, headers: _jsonHeaders);
       case (false, '/v1/snapshot'):
         return _snapshot(authorization, clientAddress);
+      case (false, '/v1/history'):
+        return _history(authorization, clientAddress, query['window']);
       case (true, '/v1/pair'):
         return _pair(body, clientAddress);
       case (true, '/v1/devices/self/revoke'):
@@ -152,6 +166,38 @@ class AgentHandler {
       ).toJson((v) => v);
     }
     return AgentResponse(200, json, headers: _jsonHeaders);
+  }
+
+  Future<AgentResponse> _history(
+    String? auth,
+    String client,
+    String? window,
+  ) async {
+    if (_lockedOut(client)) return _tooMany;
+    final caller = await _authenticate(auth);
+    if (caller == null) {
+      _recordFailure(client);
+      return _unauthorized;
+    }
+    _failures.remove(client);
+    if (!caller.scopes.contains(Scope.metrics)) {
+      return const AgentResponse(403, {
+        'error': 'This device may not read host metrics',
+      }, headers: _jsonHeaders);
+    }
+    final source = history;
+    if (source == null) {
+      return const AgentResponse(404, {
+        'error': 'History is not kept by this agent',
+      }, headers: _jsonHeaders);
+    }
+    final duration = historyWindows[window ?? '1h'];
+    if (duration == null) {
+      return const AgentResponse(400, {
+        'error': 'window must be 1h, 6h or 24h',
+      }, headers: _jsonHeaders);
+    }
+    return AgentResponse(200, source(duration).toJson(), headers: _jsonHeaders);
   }
 
   Future<AgentResponse> _pair(String? body, String client) async {

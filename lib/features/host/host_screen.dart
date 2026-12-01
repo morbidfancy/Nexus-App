@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/host_status.dart';
 import '../../state/providers.dart';
+import 'history_section.dart';
 import 'host_widgets.dart';
 
 /// Detailed system information for one monitored host.
@@ -79,6 +80,8 @@ class HostScreen extends ConsumerWidget {
                   unawaited(context.push('/host/${host.id}/containers')),
             ),
             HostDetails(snapshot),
+            const SizedBox(height: 24),
+            HistorySection(host.id),
           ] else
             const Padding(
               padding: EdgeInsets.only(top: 24),

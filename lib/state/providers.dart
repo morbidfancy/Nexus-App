@@ -735,3 +735,45 @@ final discoveredServicesProvider = Provider<List<DiscoveredService>>((ref) {
     resolver: ref.watch(resolverProvider),
   );
 });
+
+/// History of a monitored host for a window (`1h`, `6h` or `24h`).
+///
+/// Uses the same address, token and profile rules as the snapshot, and is
+/// not fetched while the host's identity does not match. Fails with an
+/// [AgentError].
+final hostHistoryProvider = FutureProvider.autoDispose
+    .family<HostHistory, (String, String)>((ref, args) async {
+      final (hostId, window) = args;
+      final config = await ref.read(configProvider.future);
+      final host = config.hosts.where((h) => h.id == hostId).firstOrNull;
+      if (host == null) {
+        throw const AgentError(AgentErrorKind.badResponse, 'Unknown host');
+      }
+      if (!config.profiles.active.allowsKind(host.kind)) {
+        throw AgentError(
+          AgentErrorKind.notInProfile,
+          '${host.kind.label} is not used in the '
+          '${config.profiles.active.name} profile',
+        );
+      }
+      final error = ref.read(hostMetricsProvider)[hostId]?.error;
+      if (error?.kind == AgentErrorKind.identityMismatch) throw error!;
+      final token = await ref
+          .read(secretStoreProvider)
+          .read(host.id, MonitoredHost.tokenSecret);
+      final base = Uri.tryParse(host.url);
+      if (token == null || base == null || base.host.isEmpty) {
+        throw const AgentError(
+          AgentErrorKind.unauthorized,
+          'No token or address for this host',
+        );
+      }
+      final result = await fetchHistory(
+        ref.read(httpClientProvider),
+        base,
+        token,
+        window,
+      );
+      if (result case final HostHistory history) return history;
+      throw result as AgentError;
+    });
