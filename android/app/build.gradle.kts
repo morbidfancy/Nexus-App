@@ -15,7 +15,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.nexus.nexus_pulse"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -29,11 +28,31 @@ android {
         versionName = flutter.versionName
     }
 
+    // Release signing comes from the environment (CI secrets). Without it the
+    // build falls back to the debug key, which changes per machine, so such
+    // APKs cannot be installed over each other.
+    val keystorePath = System.getenv("NEXUS_KEYSTORE_PATH")
+    val releaseSigning = keystorePath != null && file(keystorePath).exists()
+
+    signingConfigs {
+        if (releaseSigning) {
+            create("release") {
+                storeFile = file(keystorePath!!)
+                storePassword = System.getenv("NEXUS_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("NEXUS_KEY_ALIAS")
+                keyPassword = System.getenv("NEXUS_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (releaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                logger.warn("NEXUS_KEYSTORE_PATH not set: signing the release APK with the debug key")
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }
