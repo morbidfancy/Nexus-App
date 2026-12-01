@@ -154,12 +154,12 @@ reviewed by Codex before the next starts.
 | M4 — Monitoring agent and host dashboard | 2 | Read-only Linux agent with a token, bound to Tailscale; host metrics model with explicit unavailable values; host widgets and details screen; offline cache | ✅ Done in code. Deployment proposed to the infrastructure repo; not deployed |
 | M5 — Integrations | 3 | Dockhand, Authentik, Infisical, Traefik, Beszel, ARR apps, QUI, container monitoring, each after verification | ✅ Done in code: container monitoring via a restricted proxy; adapters for arr apps, Seerr, Jellyfin, Authentik, Infisical, Autobrr, Traefik and Beszel (unverified). Dockhand and QUI remain reachability-only until their APIs are verified |
 | M6 — Connectivity and multi-host | 4 | Endpoint priority and fail-closed fallback, latency, QR pairing, per-host permissions, profiles | ✅ Done: profiles, controlled fallback with latency, connectivity screen, QR pairing with identity pinning and scoped revocable tokens, multi-host widgets. WireGuard, Pangolin and Twingate are endpoint kinds; their own APIs are not integrated |
-| M7 — Operational intelligence | 5 | Alerts, diagnostics, timeline, backups, history charts | 🔄 Part 1 done: VPN-app compatibility (Traefik over Tailscale, VPN detection), diagnostics, activity timeline. Part 2: alerts and notifications. Part 3: history charts, backup monitoring |
+| M7 — Operational intelligence | 5 | Alerts, diagnostics, timeline, backups, history charts | 🔄 Part 1 done: VPN-app compatibility (Traefik over Tailscale, VPN detection), diagnostics, activity timeline. Improvements batch done: alerts evaluated by the agent and delivered through ntfy, 24-hour history charts, service discovery from Traefik labels, automatic Home/Remote profile, app lock, stable signing. Remaining: backup monitoring, other notification channels |
 | M8 — Android extras | 6 | Home-screen widgets and advanced features | 🗓 |
 
 ## 7. Recommended first milestone
 
-**Done:** M0–M6. **Next proposed:** M7 (alerts, diagnostics, timeline, backups, history charts), which needs approval. The agent and metrics proxy still have to be deployed on Nexus by the owner, and the integrations verified against the live services.
+**Done:** M0–M6, M7 part 1 and the improvements batch (signing, app lock, automatic profiles, discovery, history, ntfy alerts). **Remaining in M7:** backup monitoring and other notification channels. The agent and metrics proxy still have to be deployed on Nexus by the owner, and the integrations verified against the live services.
 
 Original recommendation: **M0 followed by M1.** The URL resolver and the data model are dependencies of
 every later feature (catalog, dashboard, connectivity, monitoring), and the §3.4
@@ -171,4 +171,4 @@ tested logic from the Expo prototype. M1 then adds the instance/endpoint model
 and the resolver, with the acceptance criteria as unit tests and `flutter analyze`
 and `flutter test` results reported.
 
-**M7 awaits approval.**
+**Remaining M7 work and M8 await approval.**

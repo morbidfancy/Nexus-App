@@ -26,7 +26,9 @@ itself: unbraid stays a separate app.
    Traefik over private networks. Use the Nexus host's Tailscale IP, or its
    MagicDNS name.
 3. **Use the Remote profile.** It tries "Traefik over Tailscale" right after
-   any Tailscale endpoints and never uses the public route.
+   any Tailscale endpoints and never uses the public route. To switch between
+   Home and Remote by itself, set Traefik's LAN address too and turn on
+   Profiles → Switch automatically.
 
 "Traefik over Tailscale" connects to Traefik's Tailscale address but keeps each
 service's domain for TLS and routing. Certificates are still verified for the

@@ -24,6 +24,10 @@ services:
       # Optional container monitoring through a restricted proxy (see the
       # infrastructure repository's metrics-haproxy.cfg). Never a socket.
       NEXUS_AGENT_DOCKER_API: http://127.0.0.1:2377
+      # Optional alert notifications through ntfy. The topic URL and token
+      # are secrets: keep them out of version control.
+      # NEXUS_AGENT_NTFY_URL: https://ntfy.example.com/your-topic
+      # NEXUS_AGENT_NTFY_TOKEN_FILE: /run/secrets/nexus_pulse_ntfy_token
     secrets: [nexus_pulse_agent_token]
     volumes:
       - /proc:/host/proc:ro

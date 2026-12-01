@@ -7,7 +7,8 @@ status and diagnostics. Built with **Flutter** for Android.
 > **Status: milestones M0–M6 complete, M7 in progress** (Flutter project, read-only network
 > core, service model, central URL resolver, profile import, catalog features,
 > configurable dashboard, Command Center, host monitoring agent, container
-> monitoring, read-only integrations, connectivity profiles, QR pairing). The agent is not deployed on Nexus, and
+> monitoring, read-only integrations, connectivity profiles, QR pairing,
+> diagnostics, alerts through ntfy, history charts, discovery, app lock). The agent is not deployed on Nexus, and
 > no integration has been verified against the live deployment. Most of
 > [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) is still **planned, not built**:
 > see [Implemented vs planned](#implemented-vs-planned) and
@@ -18,7 +19,9 @@ Like [Dashboarr](https://github.com/RenzoBeux/dashboarr), this repository is
 Each operator's setup lives in a private profile imported into the app.
 
 Nexus Pulse is **read-only by design**. Its HTTP client refuses everything but
-GET and HEAD, and it never changes infrastructure.
+GET and HEAD, except a short allowlist of calls to its own monitoring agent
+(pairing, revoking its own token, alert rules and a test notification), and
+it never changes infrastructure.
 
 ## Documentation
 
@@ -46,7 +49,7 @@ GET and HEAD, and it never changes infrastructure.
 | Open in external browser; manual unauthenticated checks | ✅ M1 |
 | Catalog search and filters (category, support level, added); favorites; recently opened; custom categories | ✅ M2 |
 | Config export/import without secrets; duplicate detection on add, edit and import; Check all | ✅ M2 |
-| Live service discovery (from Traefik, Docker or managers) | 🗓 Later; needs verified APIs |
+| Service discovery from Traefik router labels reported by the agent; add with one tap | ✅ (agent 0.3.0) |
 | Configurable dashboard: show/hide, reorder, compact/wide, multiple layouts, refresh interval | ✅ M3 |
 | Loading, live, stale, disconnected and unavailable states; monitoring widgets marked unavailable until their data exists | ✅ M3 |
 | Command Center: search and navigation (no operational commands) | ✅ M3 |
@@ -61,10 +64,15 @@ GET and HEAD, and it never changes infrastructure.
 | Works next to VPN apps (unbraid, Proton VPN, Tailscale inside unbraid): VPN detection, "Traefik over Tailscale" | ✅ M7 part 1, see [docs/VPN-APPS.md](docs/VPN-APPS.md) |
 | Diagnostics: DNS, connection and HTTP per address with likely causes and suggested fixes; copyable report | ✅ M7 part 1 |
 | Activity timeline: outages, recoveries, container problems, profile and pairing changes | ✅ M7 part 1 |
-| Alerts and notifications (Android, ntfy/Gotify, Telegram, email) | 🗓 M7 part 2 |
-| History charts, backup monitoring | 🗓 M7 part 3 |
+| Alerts evaluated by the agent (disk, memory, swap, stopped or unhealthy containers) and delivered through ntfy, with deduplication and burst limits; rules editable from the app | ✅ (agent 0.3.0) |
+| Gotify, Telegram and email notifications | 🗓 Not scheduled |
+| History charts: CPU, memory, disk, network over 1 h, 6 h, 24 h | ✅ (agent 0.3.0) |
+| Automatic Home/Remote profile from Traefik's LAN address (no location permission) | ✅ |
+| Backup monitoring | 🗓 M7 |
 | Home-screen widgets and advanced features | 🗓 M8 |
-| App lock, credentials UI, Authentik SSO for the app | 🗓 not yet scheduled |
+| App lock with biometrics or the screen lock | ✅ |
+| Release APKs signed with one stable key (updates install over earlier builds) | ✅ once the signing secrets are set |
+| Credentials UI, Authentik SSO for the app | 🗓 not yet scheduled |
 
 Nothing has been verified against a live Nexus deployment.
 

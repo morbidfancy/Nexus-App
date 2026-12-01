@@ -357,9 +357,10 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
         Text('Safety', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
         const Text(
-          'Nexus Pulse is read-only: it only sends GET and HEAD requests and '
-          'never changes your infrastructure. Checks are sent without '
-          'credentials.',
+          'Nexus Pulse is read-only: it sends GET and HEAD requests, plus a '
+          'few calls to its own monitoring agent (pairing, alert rules, a '
+          'test notification), and never changes your infrastructure. '
+          'Checks are sent without credentials.',
         ),
       ],
     );

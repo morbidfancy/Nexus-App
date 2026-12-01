@@ -163,8 +163,9 @@ container-management credentials are separate.
   itself (removing the host).
 - **Limitation.** The identity is a random identifier, not a cryptographic
   signature. Transport security relies on Tailscale or the private network.
-- **The only writes.** The two pairing POSTs are the agent's only non-GET
-  endpoints. They change its own device list, never the host.
+- **The only writes.** The two pairing POSTs, plus the alert settings in
+  D19, are the agent's only non-GET endpoints. They change its own device
+  list and alert rules, never the host.
 
 ## D13 — Profiles and fallback
 
@@ -199,3 +200,60 @@ container-management credentials are separate.
   198.18.0.0/15 are recognized as a sing-box-style VPN app.
 - **Diagnostics are read-only.** A lookup, a TCP connection that is closed
   immediately, and the usual unauthenticated check. Suggestions are text only.
+
+## D15 — Release signing
+
+**Status: accepted.** Release APKs are signed with one stable key so updates
+install over earlier versions. The key lives only in repository secrets
+(`NEXUS_KEYSTORE_BASE64`, `NEXUS_KEYSTORE_PASSWORD`, `NEXUS_KEY_ALIAS`,
+`NEXUS_KEY_PASSWORD`) and the owner's own backup; it is never committed.
+Without the secrets (forks, pull requests from forks) CI signs with a
+throwaway debug key and warns. The build number is the CI run number.
+
+## D16 — App lock
+
+**Status: accepted.** Optional, per phone. Biometrics or the phone's screen
+lock (PIN, pattern, password) through Android's prompt; the app stores no
+PIN of its own. Turning it on or off needs authentication. Timeouts:
+immediately, 1 or 5 minutes in the background. A phone without any screen
+lock is not locked out, since the lock could not protect anything there.
+
+## D17 — Automatic profile switching
+
+**Status: accepted.** No location permission. The phone counts as home when
+Traefik answers on its LAN address; over HTTPS the TLS handshake must also
+present a valid certificate for one of the user's service names, so an
+identical private address on another network does not count. Only the TLS
+handshake is sent. A manual profile choice turns automatic switching off.
+
+## D18 — Discovery and history
+
+**Status: accepted.**
+
+- **Discovery** reads only `Host(...)` names from Traefik router labels; no
+  other label leaves the host. Routes defined in Traefik's files are not
+  found. Discovery only proposes: nothing is added without a tap, nothing is
+  deployed.
+- **History** is kept in the agent's memory for 24 hours at one point per
+  minute and restarts with the agent. Long-term storage is left to tools
+  such as Beszel.
+
+## D19 — Alerts through ntfy
+
+**Status: accepted.**
+
+- **Evaluated by the agent**, so alerts arrive when the phone app is closed
+  and without a background service on Android.
+- **Delivered through ntfy** (`NEXUS_AGENT_NTFY_URL`, optional token), the
+  only outbound write the agent makes. Android notifications come from the
+  ntfy app. Gotify, Telegram and email are not implemented.
+- **Fixed rule set** (disk, memory, swap thresholds; container stopped or
+  unhealthy; muted containers; sustain time) rather than a rule language.
+- **Noise control.** One notice when an alert starts and one when it ends,
+  a sustain time for thresholds and unhealthy containers, stopped alerts
+  only for containers seen running before, and at most 6 notifications per
+  10 minutes with a summary of the rest.
+- **Permissions.** Reading alerts needs `metrics`. Changing rules and
+  sending a test need the new `alerts` scope, granted at pairing
+  (`--scopes metrics,containers,alerts`). These writes change only the
+  agent's own settings.

@@ -349,3 +349,43 @@ phone (Nexus Pulse) --Tailscale, GET + Bearer token--> agent on Nexus
     stopped/unhealthy/recovered) and profile switches, pairing, host removal
     and imports.
   - Persisted on the device, newest first, capped at 500; shown at `/timeline`.
+
+## Improvements batch (app 0.8.0, agent 0.3.0)
+
+- **Release signing.** `android/app/build.gradle.kts` signs release builds
+  with the keystore in `NEXUS_KEYSTORE_PATH` and its passwords, and falls
+  back to the debug key with a warning. CI decodes the key from repository
+  secrets and removes it after the build; the run number is the build
+  number, so updates install over earlier builds.
+- **App lock.** `lib/features/security/app_lock_gate.dart` wraps the router
+  output. It covers the app (kept offstage, not painted) at start and after
+  the chosen time in the background, and asks through `AuthGuard`
+  (`lib/core/security/authenticator.dart`, backed by `local_auth`). The
+  system prompt itself backgrounds the app; the guard tells the gate to
+  ignore that. A phone without a screen lock is never locked out. Settings
+  are per phone (`AppConfig.lock`) and never imported.
+- **Automatic profiles.** `lib/state/auto_profile.dart` runs before each
+  refresh, at start and on return to the app. Home when Traefik's LAN
+  address answers (over HTTPS also with a valid certificate for one of the
+  user's service names, via `lib/core/net/home_probe.dart`), away
+  otherwise. Choosing a profile by hand turns it off. Switches are recorded
+  in the timeline as automatic.
+- **Discovery.** The agent extracts `Host(...)` names from
+  `traefik.http.routers.*.rule` labels (`traefikHostsFromLabels` in
+  `pulse_metrics`). `lib/domain/discovery.dart` matches them to catalog
+  integrations by image and container name, proposes an instance (generated
+  address, subdomain or URL override) and marks existing ones.
+  `/discover` adds only what the user taps.
+- **History.** `HistoryBuffer` (`pulse_metrics`) keeps a day of one-minute
+  points in the agent; `GET /v1/history` downsamples to 360 points.
+  `lib/features/host/history_section.dart` draws one chart per measure with
+  `lib/ui/line_chart.dart` (no dual axes; touch crosshair and tooltip;
+  legend and end labels for two series; colors validated for color vision
+  deficiency on the dark surface).
+- **Alerts.** `AlertEngine` (`pulse_metrics`) evaluates rules per snapshot
+  with sustain times, start and end notices, and a burst limit;
+  `AlertService` (agent) saves rules and posts to ntfy. The app reads
+  `/v1/alerts`, and with the `alerts` scope writes rules (`PUT`) and asks
+  for a test (`POST`), each allowlisted in `ReadOnlyClient` for its exact
+  path (`lib/core/monitoring/agent_client.dart`). `lib/state/providers.dart`
+  holds `alertsProvider`; `/alerts` shows and edits them.
