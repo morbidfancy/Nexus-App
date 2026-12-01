@@ -12,7 +12,11 @@ final listJson = [
     'Image': 'jellyfin/jellyfin:10',
     'State': 'running',
     'Status': 'Up 3 hours (healthy)',
-    'Labels': {'com.docker.compose.project': 'media'},
+    'Labels': {
+      'com.docker.compose.project': 'media',
+      'traefik.http.routers.jellyfin.rule': 'Host(`jellyfin.example.com`)',
+      'com.example.password': 'hunter2',
+    },
   },
   {
     'Id': 'bbb222',
@@ -54,6 +58,8 @@ void main() {
     final l = parseContainerList(listJson);
     expect(l.map((c) => c.name), ['jellyfin', 'old-job', 'radarr']);
     expect(l.first.composeProject, 'media');
+    expect(l.first.routeHosts, ['jellyfin.example.com']);
+    expect(l.last.routeHosts, isEmpty);
     expect(parseContainerList('x'), isEmpty);
   });
 
@@ -134,6 +140,12 @@ void main() {
     final result = await ContainerCollector(get).collect();
     expect(result.valueOrNull!.length, 3);
     expect(methods.every((m) => m.startsWith('GET ')), isTrue);
+    // Route hosts are served; other labels never leave the host.
+    final served = jsonEncode([
+      for (final c in result.valueOrNull!) c.toJson(),
+    ]);
+    expect(served, contains('jellyfin.example.com'));
+    expect(served, isNot(contains('hunter2')));
   });
 
   group('config', () {

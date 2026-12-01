@@ -36,6 +36,7 @@ class ListedContainer {
     required this.state,
     required this.status,
     required this.composeProject,
+    this.routeHosts = const [],
   });
   final String id;
   final String name;
@@ -43,6 +44,9 @@ class ListedContainer {
   final String state;
   final String status;
   final String? composeProject;
+
+  /// Host names from Traefik router rules; no other label is kept.
+  final List<String> routeHosts;
 }
 
 List<ListedContainer> parseContainerList(Object? json) {
@@ -67,6 +71,7 @@ List<ListedContainer> parseContainerList(Object? json) {
         state: state,
         status: c['Status'] is String ? c['Status'] as String : '',
         composeProject: project is String ? project : null,
+        routeHosts: labels is Map ? traefikHostsFromLabels(labels) : const [],
       ),
     );
   }
@@ -218,6 +223,7 @@ class ContainerCollector {
       status: c.status,
       health: parseHealth(c.status),
       composeProject: c.composeProject,
+      routeHosts: c.routeHosts,
       cpuPercent: cpu,
       memoryBytes: memory,
       memoryLimitBytes: limit,

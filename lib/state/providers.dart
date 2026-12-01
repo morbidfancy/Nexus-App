@@ -26,6 +26,7 @@ import 'package:pulse_metrics/pulse_metrics.dart';
 import '../core/monitoring/pairing_client.dart';
 import '../domain/builtin_integrations.dart';
 import '../domain/connectivity.dart';
+import '../domain/discovery.dart';
 import '../domain/profile.dart';
 import '../domain/dashboard.dart';
 import '../domain/freshness.dart';
@@ -121,6 +122,25 @@ class ConfigController extends AsyncNotifier<AppConfig> {
     await _update((c) => c.copyWith(instances: [...c.instances, instance]));
     return instance;
   }
+
+  /// Adds services found by discovery. Ids taken in the meantime get a
+  /// numbered suffix; nothing existing is changed.
+  Future<void> addDiscovered(List<ServiceInstance> found) => _update((c) {
+    final ids = c.instances.map((i) => i.id).toSet();
+    final added = <ServiceInstance>[];
+    for (final i in found) {
+      var id = i.id;
+      var n = 2;
+      while (ids.contains(id)) {
+        id = '${i.id}-${n++}';
+      }
+      ids.add(id);
+      added.add(
+        id == i.id ? i : ServiceInstance.fromJson({...i.toJson(), 'id': id})!,
+      );
+    }
+    return c.copyWith(instances: [...c.instances, ...added]);
+  });
 
   Future<ServiceInstance?> addCustom(String name) async {
     final current = await future;
@@ -697,3 +717,21 @@ class IntegrationReports extends Notifier<Map<String, IntegrationRun>> {
     }
   }
 }
+
+/// Services found in the Traefik labels of containers reported by paired
+/// agents. Read-only suggestions; see [discoverServices].
+final discoveredServicesProvider = Provider<List<DiscoveredService>>((ref) {
+  final config = ref.watch(configProvider).value;
+  if (config == null) return const [];
+  final states = ref.watch(hostMetricsProvider);
+  return discoverServices(
+    containersByHost: {
+      for (final h in config.hosts)
+        h.name: ?states[h.id]?.snapshot?.containers.valueOrNull,
+    },
+    instances: config.instances,
+    settings: config.url,
+    registry: ref.watch(registryProvider),
+    resolver: ref.watch(resolverProvider),
+  );
+});

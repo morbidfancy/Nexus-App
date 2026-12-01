@@ -8,6 +8,7 @@ import '../features/connectivity/profiles_screen.dart';
 import '../features/dashboard/dashboard_edit_screen.dart';
 import '../features/dashboard/dashboard_screen.dart';
 import '../features/diagnostics/diagnostics_screen.dart';
+import '../features/discovery/discover_screen.dart';
 import '../features/host/containers_screen.dart';
 import '../features/host/host_screen.dart';
 import '../features/instance/instance_screen.dart';
@@ -55,6 +56,7 @@ GoRouter createRouter() => GoRouter(
       builder: (_, _) => const DashboardEditScreen(),
     ),
     GoRoute(path: '/command', builder: (_, _) => const CommandCenterScreen()),
+    GoRoute(path: '/discover', builder: (_, _) => const DiscoverScreen()),
     GoRoute(path: '/profiles', builder: (_, _) => const ProfilesScreen()),
     GoRoute(path: '/timeline', builder: (_, _) => const TimelineScreen()),
     GoRoute(

@@ -92,6 +92,11 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
         title: const Text('Catalog'),
         actions: [
           IconButton(
+            tooltip: 'Discover from agent',
+            icon: const Icon(Icons.travel_explore),
+            onPressed: () => unawaited(context.push('/discover')),
+          ),
+          IconButton(
             tooltip: 'Command Center',
             icon: const Icon(Icons.manage_search),
             onPressed: () => unawaited(context.push('/command')),
